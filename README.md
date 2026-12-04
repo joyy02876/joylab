@@ -64,6 +64,15 @@ npm run typecheck  # strict TypeScript check (Next 16 removed `next lint`)
 
 The app is a standard Next.js server with a persistent filesystem requirement (SQLite + uploads). Any host with a persistent volume works — a small Fly.io machine with a volume mounted at `/data` plus `JOYLAB_DATA_DIR=/data` is a valid shape. Do not deploy to a platform with an ephemeral filesystem and expect boards to survive.
 
+This repo ships a `Dockerfile` and `fly.toml` for that setup:
+
+```bash
+fly volumes create joylab_data --region cdg --size 1
+fly deploy
+```
+
+The volume survives redeploys. Post a `POST /api/seed` once to load the example workspace into a fresh database. If you only need a quick look from another device, run `npm run build && npm run start` locally and point a tunnel at port 3100.
+
 GitHub hosts the source. It does not host the database.
 
 ## Documents

@@ -27,6 +27,12 @@ export function BoardCreateButton({
     projectId: projectId ?? "",
   });
 
+  function openModal() {
+    setForm({ title: "", kind: "freeform", projectId: projectId ?? "" });
+    setError("");
+    setOpen(true);
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!form.title.trim() || saving) return;
@@ -55,7 +61,7 @@ export function BoardCreateButton({
 
   return (
     <>
-      <button className={small ? "btn btn-sm" : "btn"} onClick={() => setOpen(true)}>
+      <button className={small ? "btn btn-sm" : "btn"} onClick={openModal}>
         <Plus size={13} /> {label}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="New board" width={460}>

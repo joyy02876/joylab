@@ -27,6 +27,15 @@ First working foundation. This is not a mockup: every visible control performs a
 - `npm run db:seed` refuses to run against a workspace that already has projects, matching the seed API.
 - Turbopack root pinned to the project directory so the dev server does not scan the home folder.
 
+### Fixed
+
+- Dialogs render through a document portal, so modals opened from animated page headers are no longer positioned inside the header or painted behind the project grid.
+- Entrance animations no longer retain a transform, removing stray stacking contexts and fixed-position containing blocks.
+- Create/edit dialogs start from a clean draft each time they open; Cancel discards earlier input.
+- Canvas resize handle sits inside the card and above its content, so pointer events reach it reliably.
+- Mobile-only sidebar controls are hidden on desktop (specificity fix).
+- Added an app icon, removing the /favicon.ico 404.
+
 ### Known limitations
 
 - No authentication (intended for local use).

@@ -41,6 +41,18 @@ export function ClientFormButton({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  function openModal() {
+    setForm({
+      name: client?.name ?? "",
+      company: client?.company ?? "",
+      email: client?.email ?? "",
+      phone: client?.phone ?? "",
+      notes: client?.notes ?? "",
+    });
+    setError("");
+    setOpen(true);
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!form.name.trim() || saving) return;
@@ -83,7 +95,7 @@ export function ClientFormButton({
     <>
       <button
         className={variant === "primary" ? `btn ${small ? "btn-sm" : "btn-primary"}` : `btn ${small ? "btn-sm" : ""}`}
-        onClick={() => setOpen(true)}
+        onClick={openModal}
       >
         {client ? <Pencil size={12} /> : <Plus size={13} />}
         {label ?? (client ? "Edit" : "New client")}

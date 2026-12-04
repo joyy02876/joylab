@@ -32,6 +32,12 @@ export function ProjectCreateButton({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  function openModal() {
+    setForm({ title: "", description: "", type: "photography", status: "idea", clientId: "", dueDate: "" });
+    setError("");
+    setOpen(true);
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!form.title.trim() || saving) return;
@@ -64,7 +70,7 @@ export function ProjectCreateButton({
 
   return (
     <>
-      <button className={variant === "primary" ? "btn btn-primary" : "btn"} onClick={() => setOpen(true)}>
+      <button className={variant === "primary" ? "btn btn-primary" : "btn"} onClick={openModal}>
         <Plus size={14} /> {label}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="New project">

@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import { getSetting } from "@/lib/data";
+import { AppShell } from "@/components/app-shell";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "JOY LAB — Creative Operating System",
+  description: "A local-first workspace for thinking, making and reflecting on creative work.",
+};
+
+const themeScript = `(function(){try{var t=localStorage.getItem('joylab-theme');if(t==='light'){document.documentElement.classList.add('light')}}catch(e){}})();`;
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const workspaceName = getSetting("workspaceName", "JOY LAB Studio");
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        <AppShell workspaceName={workspaceName}>{children}</AppShell>
+      </body>
+    </html>
+  );
+}

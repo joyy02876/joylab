@@ -1,0 +1,73 @@
+import { getBoardBundle, getProjectBundle, listAiMessages } from "@/lib/data";
+import { AiNotConfiguredError, buildContext, getAiConfig, runAiChat } from "@/lib/ai";
+import { getDb, newId, nowIso } from "@/db/client";
+import { aiMessages } from "@/db/schema";
+import { badRequest, notFound, ok, parseJson } from "@/lib/http";
+import { aiChatSchema } from "@/lib/schemas";
+import { NextResponse } from "next/server";
+
+export async function POST(request: Request) {
+  const parsed = await parseJson(request, aiChatSchema);
+  if (!parsed.success) return parsed.response;
+  const input = parsed.data;
+
+  const config = getAiConfig();
+  if (!config.configured) {
+    return NextResponse.json(
+      {
+        error: "AI is not configured. Add AI_API_KEY to .env.local to enable model-powered help.",
+        code: "not_configured",
+      },
+      { status: 503 },
+    );
+  }
+
+  if (input.boardId && !getBoardBundle(input.boardId)) return notFound("Board not found");
+  if (input.projectId && !getProjectBundle(input.projectId)) return notFound("Project not found");
+  if (input.mode === "organizer" && !input.boardId) {
+    return badRequest("The Board Organizer needs a board attached for context");
+  }
+
+  const db = getDb();
+  const history = listAiMessages(input.projectId, input.boardId)
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .slice(-8)
+    .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+
+  const userMessage = {
+    id: newId(),
+    projectId: input.projectId ?? null,
+    boardId: input.boardId ?? null,
+    mode: input.mode,
+    role: "user",
+    content: input.message,
+    createdAt: nowIso(),
+  };
+  db.insert(aiMessages).values(userMessage).run();
+
+  try {
+    const context = buildContext({ projectId: input.projectId, boardId: input.boardId });
+    const reply = await runAiChat({
+      mode: input.mode,
+      messages: [...history, { role: "user", content: input.message }],
+      context,
+    });
+    const assistantMessage = {
+      id: newId(),
+      projectId: input.projectId ?? null,
+      boardId: input.boardId ?? null,
+      mode: input.mode,
+      role: "assistant",
+      content: reply,
+      createdAt: nowIso(),
+    };
+    db.insert(aiMessages).values(assistantMessage).run();
+    return ok({ userMessage, assistantMessage });
+  } catch (error) {
+    if (error instanceof AiNotConfiguredError) {
+      return NextResponse.json({ error: error.message, code: "not_configured" }, { status: 503 });
+    }
+    const message = error instanceof Error ? error.message : "The model request failed";
+    return NextResponse.json({ error: message, userMessage }, { status: 502 });
+  }
+}

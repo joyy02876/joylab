@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { ensureSchema, getDb } from "@/db/client";
 import { activities, projects } from "@/db/schema";
 import { ok, serverError } from "@/lib/http";
 
@@ -8,7 +8,8 @@ export async function GET(request: Request) {
   const projectId = searchParams.get("projectId");
   const limit = Math.min(Number(searchParams.get("limit") ?? 30) || 30, 100);
   try {
-    const rows = getDb()
+    await ensureSchema();
+    const rows = await getDb()
       .select({
         id: activities.id,
         projectId: activities.projectId,

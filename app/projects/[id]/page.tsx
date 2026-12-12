@@ -21,11 +21,11 @@ export const dynamic = "force-dynamic";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const bundle = getProjectBundle(id);
+  const bundle = await getProjectBundle(id);
   if (!bundle) notFound();
   const { project, client, boards, tasks, activities, relatedProjects } = bundle;
-  const graph = getProjectConnections(id);
-  const clients = listClients();
+  const graph = await getProjectConnections(id);
+  const clients = await listClients();
   const openTasks = tasks.filter((t) => t.status !== "done");
   const doneTasks = tasks.filter((t) => t.status === "done");
   const elementCount = boards.reduce((sum, b) => sum + b.elementCount, 0);

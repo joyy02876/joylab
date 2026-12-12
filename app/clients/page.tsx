@@ -6,9 +6,9 @@ import { ClientFormButton } from "@/components/client-form-button";
 
 export const dynamic = "force-dynamic";
 
-export default function ClientsPage() {
-  const clients = listClients();
-  const projects = listProjects();
+export default async function ClientsPage() {
+  const clients = await listClients();
+  const projects = await listProjects();
 
   return (
     <div className="page">

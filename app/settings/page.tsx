@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Database, Download, HardDrive } from "lucide-react";
-import { DATA_DIR, DB_PATH } from "@/db/client";
+import { DATA_DIR, DATABASE_LABEL, REMOTE_DATABASE } from "@/db/client";
 import { getAiConfig } from "@/lib/ai";
 import { getSetting, getWorkspaceStats } from "@/lib/data";
 import { WorkspaceNameForm } from "@/components/workspace-name-form";
@@ -66,10 +66,10 @@ const PLANNED_MODULES = [
   "Automation engine",
 ];
 
-export default function SettingsPage() {
-  const workspaceName = getSetting("workspaceName", "JOY LAB Studio");
-  const stats = getWorkspaceStats();
-  const config = getAiConfig();
+export default async function SettingsPage() {
+  const workspaceName = await getSetting("workspaceName", "JOY LAB Studio");
+  const stats = await getWorkspaceStats();
+  const config = await getAiConfig();
 
   return (
     <div className="page" style={{ maxWidth: 900 }}>
@@ -131,21 +131,23 @@ export default function SettingsPage() {
         <section className="card card-pad" id="data">
           <h2 className="section-title mb-1">Data & backup</h2>
           <p className="text-[12.5px] mb-4" style={{ color: "var(--muted)" }}>
-            Everything lives in a local SQLite database plus an uploads folder. No account, no subscription.
+            {REMOTE_DATABASE
+              ? "Data and media live in your hosted libSQL database (Turso). No account inside the app, no subscription."
+              : "Everything lives in a local SQLite database plus an uploads folder. No account, no subscription."}
           </p>
           <div className="panel p-4 flex flex-col gap-2.5 text-[12px]">
             <div className="flex items-center gap-2.5">
               <Database size={13} style={{ color: "var(--faint)" }} />
               <span style={{ color: "var(--faint)", width: 70 }}>Database</span>
               <code className="truncate" style={{ color: "var(--text-soft)" }}>
-                {DB_PATH}
+                {DATABASE_LABEL}
               </code>
             </div>
             <div className="flex items-center gap-2.5">
               <HardDrive size={13} style={{ color: "var(--faint)" }} />
               <span style={{ color: "var(--faint)", width: 70 }}>Media</span>
               <code className="truncate" style={{ color: "var(--text-soft)" }}>
-                {DATA_DIR}/uploads
+                {REMOTE_DATABASE ? "Stored in the database" : `${DATA_DIR}/uploads`}
               </code>
             </div>
           </div>
@@ -158,11 +160,14 @@ export default function SettingsPage() {
             </Link>
           </div>
           <div className="mt-4">
-            <div className="kicker mb-2">Backing up to an external drive</div>
+            <div className="kicker mb-2">{REMOTE_DATABASE ? "Backing up" : "Backing up to an external drive"}</div>
             <pre
               className="p-3 rounded-md text-[11px] overflow-x-auto"
               style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--text-soft)" }}
-            >{`# stop the app, then copy the whole data folder
+            >{REMOTE_DATABASE
+              ? `# export a JSON snapshot from this page at any time
+# Turso also keeps point-in-time backups on the database dashboard`
+              : `# stop the app, then copy the whole data folder
 rsync -av "${DATA_DIR}/" /Volumes/YourSSD/joylab-backup/
 # restore is the reverse; keep the app stopped while copying`}</pre>
           </div>

@@ -5,7 +5,7 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params;
-  const graph = getProjectConnections(id);
+  const graph = await getProjectConnections(id);
   if (graph.nodes.length === 0) return notFound("Project not found");
   return ok(graph);
 }

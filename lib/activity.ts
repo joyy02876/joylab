@@ -1,14 +1,15 @@
-import { getDb, newId, nowIso } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
 import { activities } from "@/db/schema";
 
-export function logActivity(input: {
+export async function logActivity(input: {
   projectId?: string | null;
   boardId?: string | null;
   type: string;
   summary: string;
   at?: string;
 }) {
-  getDb()
+  await ensureSchema();
+  await getDb()
     .insert(activities)
     .values({
       id: newId(),

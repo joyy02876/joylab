@@ -1,6 +1,5 @@
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { UPLOAD_DIR, newId } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
+import { files } from "@/db/schema";
 import { badRequest, ok } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -12,7 +11,8 @@ const ALLOWED: Record<string, string> = {
   "image/gif": "gif",
 };
 
-const MAX_BYTES = 15 * 1024 * 1024;
+// Serverless request bodies cap at 4.5 MB; base64 adds ~33%, so 3 MB is the safe raw limit.
+const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: Request) {
   let form: FormData;
@@ -24,12 +24,16 @@ export async function POST(request: Request) {
   const file = form.get("file");
   if (!(file instanceof File)) return badRequest("No file was provided");
   if (file.size === 0) return badRequest("The file is empty");
-  if (file.size > MAX_BYTES) return badRequest("Images must be 15 MB or smaller");
+  if (file.size > MAX_BYTES) return badRequest("Images must be 3 MB or smaller");
   const ext = ALLOWED[file.type];
   if (!ext) return badRequest("Only PNG, JPG, WEBP and GIF images are supported");
 
   const filename = `${newId()}.${ext}`;
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  await writeFile(path.join(UPLOAD_DIR, filename), bytes);
+  const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+  await ensureSchema();
+  await getDb()
+    .insert(files)
+    .values({ name: filename, mime: file.type, size: file.size, data, createdAt: nowIso() })
+    .run();
   return ok({ url: `/api/files/${filename}`, name: file.name, size: file.size }, { status: 201 });
 }

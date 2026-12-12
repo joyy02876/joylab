@@ -4,7 +4,7 @@ import { ok, parseJson } from "@/lib/http";
 import { profileSchema } from "@/lib/schemas";
 
 export async function GET() {
-  return ok({ profile: getProfile() });
+  return ok({ profile: await getProfile() });
 }
 
 export async function PATCH(request: Request) {
@@ -14,5 +14,5 @@ export async function PATCH(request: Request) {
   if (name !== undefined) setSetting("profileName", name);
   if (role !== undefined) setSetting("profileRole", role);
   if (onboarded !== undefined) setSetting("onboarded", onboarded ? "1" : "0");
-  return ok({ profile: getProfile() });
+  return ok({ profile: await getProfile() });
 }

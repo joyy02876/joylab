@@ -18,10 +18,10 @@ function greeting() {
   return "Good evening.";
 }
 
-export default function HomePage() {
-  const profile = getProfile();
+export default async function HomePage() {
+  const profile = await getProfile();
   if (!profile.onboarded) redirect("/welcome");
-  const data = getHomeData();
+  const data = await getHomeData();
   const empty = data.activeProjects.length === 0 && data.recentBoards.length === 0;
   const dateLabel = new Date().toLocaleDateString("en-US", {
     weekday: "long",

@@ -13,7 +13,7 @@ function envKeyManaged(): boolean {
 }
 
 export async function GET() {
-  return ok({ config: getAiConfig(), envManaged: envKeyManaged() });
+  return ok({ config: await getAiConfig(), envManaged: envKeyManaged() });
 }
 
 export async function POST(request: Request) {
@@ -32,10 +32,10 @@ export async function POST(request: Request) {
 
   try {
     const result = await testAiConnection(parsed.data.apiKey, parsed.data.model);
-    setSetting("aiApiKey", parsed.data.apiKey);
-    setSetting("aiModel", result.model);
-    setSetting("aiProvider", "gemini");
-    return NextResponse.json({ config: getAiConfig() }, { status: 201 });
+    await setSetting("aiApiKey", parsed.data.apiKey);
+    await setSetting("aiModel", result.model);
+    await setSetting("aiProvider", "gemini");
+    return NextResponse.json({ config: await getAiConfig() }, { status: 201 });
   } catch (err) {
     if (err instanceof AiConnectError) {
       return NextResponse.json({ error: err.message, code: "connect_failed" }, { status: 400 });
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH() {
-  const config = getAiConfig();
+  const config = await getAiConfig();
   if (!config.configured) {
     return NextResponse.json({ error: "No model is connected yet", code: "not_configured" }, { status: 400 });
   }
@@ -53,8 +53,8 @@ export async function PATCH() {
     return ok({ ok: true, model: config.model, tested: false });
   }
   try {
-    const result = await testAiConnection(getSetting("aiApiKey", ""), config.model);
-    setSetting("aiModel", result.model);
+    const result = await testAiConnection(await getSetting("aiApiKey", ""), config.model);
+    await setSetting("aiModel", result.model);
     return ok({ ok: true, model: result.model, tested: true });
   } catch (err) {
     if (err instanceof AiConnectError) {
@@ -74,7 +74,7 @@ export async function DELETE() {
       { status: 409 },
     );
   }
-  setSetting("aiApiKey", "");
-  setSetting("aiModel", "");
-  return ok({ config: getAiConfig() });
+  await setSetting("aiApiKey", "");
+  await setSetting("aiModel", "");
+  return ok({ config: await getAiConfig() });
 }

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { getDb, nowIso } from "@/db/client";
+import { ensureSchema, getDb, nowIso } from "@/db/client";
 import { boards, elements } from "@/db/schema";
 import { badRequest, notFound, ok, parseJson } from "@/lib/http";
 import { elementsSyncSchema } from "@/lib/schemas";
@@ -10,8 +10,9 @@ export async function PUT(request: Request, { params }: Params) {
   const { id } = await params;
   const parsed = await parseJson(request, elementsSyncSchema);
   if (!parsed.success) return parsed.response;
+  await ensureSchema();
   const db = getDb();
-  const board = db.select().from(boards).where(eq(boards.id, id)).get();
+  const board = await db.select().from(boards).where(eq(boards.id, id)).get();
   if (!board) return notFound("Board not found");
 
   const now = nowIso();
@@ -37,10 +38,10 @@ export async function PUT(request: Request, { params }: Params) {
   });
 
   try {
-    db.transaction((tx) => {
-      tx.delete(elements).where(eq(elements.boardId, id)).run();
-      if (rows.length > 0) tx.insert(elements).values(rows).run();
-      tx.update(boards).set({ updatedAt: now }).where(eq(boards.id, id)).run();
+    await db.transaction(async (tx) => {
+      await tx.delete(elements).where(eq(elements.boardId, id)).run();
+      if (rows.length > 0) await tx.insert(elements).values(rows).run();
+      await tx.update(boards).set({ updatedAt: now }).where(eq(boards.id, id)).run();
     });
   } catch {
     return badRequest("Could not save the board");

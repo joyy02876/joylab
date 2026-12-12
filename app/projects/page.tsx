@@ -20,9 +20,9 @@ export default async function ProjectsPage({
   const params = await searchParams;
   const status = params.status ?? "all";
   const q = params.q ?? "";
-  const projects = listProjects({ status, q });
-  const clients = listClients();
-  const total = listProjects().length;
+  const projects = await listProjects({ status, q });
+  const clients = await listClients();
+  const total = (await listProjects()).length;
 
   const hrefFor = (nextStatus: string) => {
     const search = new URLSearchParams();

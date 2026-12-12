@@ -38,15 +38,15 @@ function keyHintFor(key: string): string {
   return key ? `••••${key.slice(-4)}` : "";
 }
 
-function resolveAiConfig(): AiConfigStatus & { apiKey: string } {
+async function resolveAiConfig(): Promise<AiConfigStatus & { apiKey: string }> {
   const geminiEnv = (process.env.GEMINI_API_KEY ?? "").trim();
   const genericEnv = (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "").trim();
-  const dbKey = getSetting("aiApiKey", "").trim();
+  const dbKey = (await getSetting("aiApiKey", "")).trim();
   const envKey = geminiEnv || genericEnv;
   const apiKey = envKey || dbKey;
   const source: AiConfigStatus["source"] = envKey ? "env" : dbKey ? "database" : "none";
-  const savedProvider: AiProvider = getSetting("aiProvider", "gemini") === "openai" ? "openai" : "gemini";
-  const savedModel = getSetting("aiModel", "").trim();
+  const savedProvider: AiProvider = (await getSetting("aiProvider", "gemini")) === "openai" ? "openai" : "gemini";
+  const savedModel = (await getSetting("aiModel", "")).trim();
 
   if (!apiKey) {
     const provider = savedProvider;
@@ -86,8 +86,8 @@ function resolveAiConfig(): AiConfigStatus & { apiKey: string } {
   };
 }
 
-export function getAiConfig(): AiConfigStatus {
-  const { apiKey: _apiKey, ...config } = resolveAiConfig();
+export async function getAiConfig(): Promise<AiConfigStatus> {
+  const { apiKey: _apiKey, ...config } = await resolveAiConfig();
   return config;
 }
 
@@ -206,13 +206,13 @@ const MODE_SYSTEM: Record<AiMode, string> = {
     "You are a Creative Analyst inside JOY LAB. Evaluate what is actually present in the provided context. Separate objective observations, subjective judgment and missing information. Never fabricate evidence, numbers or media you cannot see. End with 2-3 actionable improvements.",
 };
 
-export function buildContext(input: { projectId?: string | null; boardId?: string | null }): string {
+export async function buildContext(input: { projectId?: string | null; boardId?: string | null }): Promise<string> {
   const parts: string[] = [];
   const projectId = input.projectId ?? null;
   const boardId = input.boardId ?? null;
 
   if (boardId) {
-    const bundle = getBoardBundle(boardId);
+    const bundle = await getBoardBundle(boardId);
     if (bundle) {
       parts.push(`BOARD: ${bundle.board.title} (${bundle.board.kind})`);
       if (bundle.board.description) parts.push(`Board description: ${bundle.board.description}`);
@@ -226,7 +226,7 @@ export function buildContext(input: { projectId?: string | null; boardId?: strin
   }
 
   if (projectId) {
-    const bundle = getProjectBundle(projectId);
+    const bundle = await getProjectBundle(projectId);
     if (bundle) {
       const p = bundle.project;
       parts.push(
@@ -269,7 +269,7 @@ export async function runAiChat(input: {
   messages: { role: "user" | "assistant"; content: string }[];
   context?: string;
 }): Promise<string> {
-  const config = resolveAiConfig();
+  const config = await resolveAiConfig();
   if (!config.configured) {
     throw new AiNotConfiguredError();
   }
@@ -305,8 +305,10 @@ export interface BoardInsight {
   detail: string;
 }
 
-export function analyzeBoardLocally(boardId: string): { boardTitle: string; insights: BoardInsight[] } | null {
-  const bundle = getBoardBundle(boardId);
+export async function analyzeBoardLocally(
+  boardId: string,
+): Promise<{ boardTitle: string; insights: BoardInsight[] } | null> {
+  const bundle = await getBoardBundle(boardId);
   if (!bundle) return null;
   const els = bundle.elements;
   const insights: BoardInsight[] = [];

@@ -127,6 +127,14 @@ export const settings = sqliteTable("settings", {
   value: text("value").notNull(),
 });
 
+export const files = sqliteTable("files", {
+  name: text("name").primaryKey(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
 export type Project = typeof projects.$inferSelect;
 export type Client = typeof clients.$inferSelect;
 export type Board = typeof boards.$inferSelect;

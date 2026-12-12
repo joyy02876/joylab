@@ -1,4 +1,4 @@
-import { getDb, newId, nowIso } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
 import { clients } from "@/db/schema";
 import { listClients } from "@/lib/data";
 import { ok, parseJson, serverError } from "@/lib/http";
@@ -6,7 +6,7 @@ import { clientCreateSchema } from "@/lib/schemas";
 
 export async function GET() {
   try {
-    return ok({ clients: listClients() });
+    return ok({ clients: await listClients() });
   } catch {
     return serverError("Could not load clients");
   }
@@ -27,6 +27,7 @@ export async function POST(request: Request) {
     createdAt: now,
     updatedAt: now,
   };
-  getDb().insert(clients).values(client).run();
+  await ensureSchema();
+  await getDb().insert(clients).values(client).run();
   return ok({ client }, { status: 201 });
 }

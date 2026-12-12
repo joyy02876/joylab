@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Profile — JOY LAB" };
 
-export default function ProfilePage() {
-  const profile = getProfile();
-  const stats = getWorkspaceStats();
-  const workspaceName = getSetting("workspaceName", "JOY LAB Studio");
+export default async function ProfilePage() {
+  const profile = await getProfile();
+  const stats = await getWorkspaceStats();
+  const workspaceName = await getSetting("workspaceName", "JOY LAB Studio");
 
   return (
     <div className="page" style={{ maxWidth: 900 }}>

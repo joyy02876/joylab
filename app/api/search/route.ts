@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     return ok({ projects: [], boards: [], tasks: [], clients: [], elements: [] });
   }
   try {
-    return ok(searchAll(q.slice(0, 120)));
+    return ok(await searchAll(q.slice(0, 120)));
   } catch {
     return serverError("Search failed");
   }

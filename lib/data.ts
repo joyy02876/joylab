@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, isNull, like, or, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { ensureSchema, getDb } from "@/db/client";
 import {
   activities,
   aiMessages,
@@ -55,15 +55,20 @@ function escapeLike(value: string): string {
   return value.replace(/[%_]/g, " ").trim();
 }
 
-export function listClients() {
+export async function listClients() {
+  await ensureSchema();
   return getDb().select().from(clients).orderBy(asc(clients.name)).all();
 }
 
-export function getClient(id: string) {
-  return getDb().select().from(clients).where(eq(clients.id, id)).get() ?? null;
+export async function getClient(id: string) {
+  await ensureSchema();
+  return (await getDb().select().from(clients).where(eq(clients.id, id)).get()) ?? null;
 }
 
-export function listProjects(options: { q?: string; status?: string; type?: string } = {}): ProjectSummary[] {
+export async function listProjects(
+  options: { q?: string; status?: string; type?: string } = {},
+): Promise<ProjectSummary[]> {
+  await ensureSchema();
   const db = getDb();
   const conditions = [];
   if (options.q) {
@@ -83,7 +88,7 @@ export function listProjects(options: { q?: string; status?: string; type?: stri
     conditions.push(eq(projects.type, options.type));
   }
 
-  const rows = db
+  const rows = await db
     .select({
       id: projects.id,
       title: projects.title,
@@ -103,25 +108,23 @@ export function listProjects(options: { q?: string; status?: string; type?: stri
     .orderBy(desc(projects.updatedAt))
     .all();
 
-  const boardCounts = new Map(
-    db
-      .select({ projectId: boards.projectId, c: sql<number>`count(*)` })
-      .from(boards)
-      .groupBy(boards.projectId)
-      .all()
-      .map((r) => [r.projectId, Number(r.c)]),
-  );
+  const boardRows = await db
+    .select({ projectId: boards.projectId, c: sql<number>`count(*)` })
+    .from(boards)
+    .groupBy(boards.projectId)
+    .all();
+  const boardCounts = new Map(boardRows.map((r) => [r.projectId, Number(r.c)]));
+  const taskRows = await db
+    .select({
+      projectId: tasks.projectId,
+      c: sql<number>`count(*)`,
+      open: sql<number>`sum(case when status != 'done' then 1 else 0 end)`,
+    })
+    .from(tasks)
+    .groupBy(tasks.projectId)
+    .all();
   const taskCounts = new Map(
-    db
-      .select({
-        projectId: tasks.projectId,
-        c: sql<number>`count(*)`,
-        open: sql<number>`sum(case when status != 'done' then 1 else 0 end)`,
-      })
-      .from(tasks)
-      .groupBy(tasks.projectId)
-      .all()
-      .map((r) => [r.projectId, { total: Number(r.c), open: Number(r.open ?? 0) }]),
+    taskRows.map((r) => [r.projectId, { total: Number(r.c), open: Number(r.open ?? 0) }]),
   );
 
   return rows.map((r) => ({
@@ -132,20 +135,21 @@ export function listProjects(options: { q?: string; status?: string; type?: stri
   }));
 }
 
-export function getProjectBundle(id: string) {
+export async function getProjectBundle(id: string) {
+  await ensureSchema();
   const db = getDb();
-  const project = db.select().from(projects).where(eq(projects.id, id)).get();
+  const project = await db.select().from(projects).where(eq(projects.id, id)).get();
   if (!project) return null;
   const client = project.clientId
-    ? (db.select().from(clients).where(eq(clients.id, project.clientId)).get() ?? null)
+    ? ((await db.select().from(clients).where(eq(clients.id, project.clientId)).get()) ?? null)
     : null;
-  const projectBoards = db
+  const projectBoards = await db
     .select()
     .from(boards)
     .where(eq(boards.projectId, id))
     .orderBy(desc(boards.updatedAt))
     .all();
-  const projectTasks = db
+  const projectTasks = await db
     .select()
     .from(tasks)
     .where(eq(tasks.projectId, id))
@@ -155,23 +159,21 @@ export function getProjectBundle(id: string) {
       desc(tasks.createdAt),
     )
     .all();
-  const projectActivities = db
+  const projectActivities = await db
     .select()
     .from(activities)
     .where(eq(activities.projectId, id))
     .orderBy(desc(activities.createdAt))
     .limit(30)
     .all();
-  const elementCounts = new Map(
-    db
-      .select({ boardId: elements.boardId, c: sql<number>`count(*)` })
-      .from(elements)
-      .groupBy(elements.boardId)
-      .all()
-      .map((r) => [r.boardId, Number(r.c)]),
-  );
+  const elementRows = await db
+    .select({ boardId: elements.boardId, c: sql<number>`count(*)` })
+    .from(elements)
+    .groupBy(elements.boardId)
+    .all();
+  const elementCounts = new Map(elementRows.map((r) => [r.boardId, Number(r.c)]));
 
-  const relatedRows = db
+  const relatedRows = await db
     .select()
     .from(connections)
     .where(
@@ -181,19 +183,17 @@ export function getProjectBundle(id: string) {
       ),
     )
     .all();
-  const relatedProjects = relatedRows
-    .map((row) => {
-      const otherId = row.fromType === "project" && row.fromId === id ? row.toId : row.fromId;
-      if (otherId === id) return null;
-      const other = db
-        .select({ id: projects.id, title: projects.title, status: projects.status })
-        .from(projects)
-        .where(eq(projects.id, otherId))
-        .get();
-      if (!other) return null;
-      return { ...other, label: row.label };
-    })
-    .filter((p): p is { id: string; title: string; status: string; label: string } => p !== null);
+  const relatedProjects: { id: string; title: string; status: string; label: string }[] = [];
+  for (const row of relatedRows) {
+    const otherId = row.fromType === "project" && row.fromId === id ? row.toId : row.fromId;
+    if (otherId === id) continue;
+    const other = await db
+      .select({ id: projects.id, title: projects.title, status: projects.status })
+      .from(projects)
+      .where(eq(projects.id, otherId))
+      .get();
+    if (other) relatedProjects.push({ ...other, label: row.label });
+  }
 
   return {
     project,
@@ -205,9 +205,10 @@ export function getProjectBundle(id: string) {
   };
 }
 
-export function listBoards(projectId?: string) {
+export async function listBoards(projectId?: string) {
+  await ensureSchema();
   const db = getDb();
-  const rows = db
+  const rows = await db
     .select({
       id: boards.id,
       title: boards.title,
@@ -224,25 +225,24 @@ export function listBoards(projectId?: string) {
     .where(projectId ? eq(boards.projectId, projectId) : undefined)
     .orderBy(desc(boards.updatedAt))
     .all();
-  const counts = new Map(
-    db
-      .select({ boardId: elements.boardId, c: sql<number>`count(*)` })
-      .from(elements)
-      .groupBy(elements.boardId)
-      .all()
-      .map((r) => [r.boardId, Number(r.c)]),
-  );
+  const elementRows = await db
+    .select({ boardId: elements.boardId, c: sql<number>`count(*)` })
+    .from(elements)
+    .groupBy(elements.boardId)
+    .all();
+  const counts = new Map(elementRows.map((r) => [r.boardId, Number(r.c)]));
   return rows.map((r) => ({ ...r, elementCount: counts.get(r.id) ?? 0 }));
 }
 
-export function getBoardBundle(id: string) {
+export async function getBoardBundle(id: string) {
+  await ensureSchema();
   const db = getDb();
-  const board = db.select().from(boards).where(eq(boards.id, id)).get();
+  const board = await db.select().from(boards).where(eq(boards.id, id)).get();
   if (!board) return null;
   const project = board.projectId
-    ? (db.select().from(projects).where(eq(projects.id, board.projectId)).get() ?? null)
+    ? ((await db.select().from(projects).where(eq(projects.id, board.projectId)).get()) ?? null)
     : null;
-  const rows = db
+  const rows = await db
     .select()
     .from(elements)
     .where(eq(elements.boardId, id))
@@ -263,7 +263,8 @@ export function getBoardBundle(id: string) {
   return { board, project, elements: mapped };
 }
 
-export function listTasks(options: { status?: string; projectId?: string } = {}) {
+export async function listTasks(options: { status?: string; projectId?: string } = {}) {
+  await ensureSchema();
   const db = getDb();
   const conditions = [];
   if (options.status && options.status !== "all") conditions.push(eq(tasks.status, options.status));
@@ -289,12 +290,13 @@ export function listTasks(options: { status?: string; projectId?: string } = {})
     .all();
 }
 
-export function getHomeData() {
+export async function getHomeData() {
+  await ensureSchema();
   const db = getDb();
-  const projectRows = listProjects();
+  const projectRows = await listProjects();
   const activeProjects = projectRows.filter((p) => ["active", "idea", "review"].includes(p.status));
-  const recentBoards = listBoards().slice(0, 5);
-  const openTasks = listTasks({ status: "todo" })
+  const recentBoards = (await listBoards()).slice(0, 5);
+  const openTasks = (await listTasks({ status: "todo" }))
     .sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return 0;
       if (!a.dueDate) return 1;
@@ -302,20 +304,22 @@ export function getHomeData() {
       return a.dueDate.localeCompare(b.dueDate);
     })
     .slice(0, 6);
-  const recentActivity = db
+  const recentActivity = await db
     .select()
     .from(activities)
     .orderBy(desc(activities.createdAt))
     .limit(8)
     .all();
   const projectTitles = new Map(projectRows.map((p) => [p.id, p.title]));
+  const boardTotal = await db.select({ c: sql<number>`count(*)` }).from(boards).get();
+  const elementTotal = await db.select({ c: sql<number>`count(*)` }).from(elements).get();
   const stats = {
     projects: projectRows.length,
     active: projectRows.filter((p) => p.status === "active").length,
     completed: projectRows.filter((p) => p.status === "completed").length,
-    boards: db.select({ c: sql<number>`count(*)` }).from(boards).get()?.c ?? 0,
+    boards: boardTotal?.c ?? 0,
     openTasks: openTasks.length,
-    elements: db.select({ c: sql<number>`count(*)` }).from(elements).get()?.c ?? 0,
+    elements: elementTotal?.c ?? 0,
   };
   return {
     activeProjects: activeProjects.slice(0, 4),
@@ -329,8 +333,10 @@ export function getHomeData() {
   };
 }
 
-export function getProjectConnections(projectId: string): { nodes: ConnectionNode[]; edges: ConnectionEdge[] } {
-  const bundle = getProjectBundle(projectId);
+export async function getProjectConnections(
+  projectId: string,
+): Promise<{ nodes: ConnectionNode[]; edges: ConnectionEdge[] }> {
+  const bundle = await getProjectBundle(projectId);
   if (!bundle) return { nodes: [], edges: [] };
   const nodes: ConnectionNode[] = [];
   const edges: ConnectionEdge[] = [];
@@ -383,20 +389,21 @@ export function getProjectConnections(projectId: string): { nodes: ConnectionNod
   return { nodes, edges };
 }
 
-export function searchAll(query: string): SearchResults {
+export async function searchAll(query: string): Promise<SearchResults> {
   const q = escapeLike(query);
   if (!q) {
     return { projects: [], boards: [], tasks: [], clients: [], elements: [] };
   }
+  await ensureSchema();
   const db = getDb();
   const pattern = `%${q.toLowerCase()}%`;
-  const projectRows = db
+  const projectRows = await db
     .select({ id: projects.id, title: projects.title, status: projects.status, type: projects.type })
     .from(projects)
     .where(or(like(sql`lower(${projects.title})`, pattern), like(sql`lower(${projects.description})`, pattern)))
     .limit(5)
     .all();
-  const boardRows = db
+  const boardRows = await db
     .select({
       id: boards.id,
       title: boards.title,
@@ -408,19 +415,19 @@ export function searchAll(query: string): SearchResults {
     .where(like(sql`lower(${boards.title})`, pattern))
     .limit(5)
     .all();
-  const taskRows = db
+  const taskRows = await db
     .select({ id: tasks.id, title: tasks.title, projectId: tasks.projectId, status: tasks.status })
     .from(tasks)
     .where(like(sql`lower(${tasks.title})`, pattern))
     .limit(5)
     .all();
-  const clientRows = db
+  const clientRows = await db
     .select({ id: clients.id, name: clients.name, company: clients.company })
     .from(clients)
     .where(or(like(sql`lower(${clients.name})`, pattern), like(sql`lower(${clients.company})`, pattern)))
     .limit(5)
     .all();
-  const elementRows = db
+  const elementRows = await db
     .select({
       id: elements.id,
       boardId: elements.boardId,
@@ -448,7 +455,8 @@ export function searchAll(query: string): SearchResults {
   };
 }
 
-export function listAiMessages(projectId?: string | null, boardId?: string | null) {
+export async function listAiMessages(projectId?: string | null, boardId?: string | null) {
+  await ensureSchema();
   const db = getDb();
   let where;
   if (boardId) where = eq(aiMessages.boardId, boardId);
@@ -457,46 +465,70 @@ export function listAiMessages(projectId?: string | null, boardId?: string | nul
   return db.select().from(aiMessages).where(where).orderBy(asc(aiMessages.createdAt)).limit(200).all();
 }
 
-export function getSetting(key: string, fallback: string): string {
-  const row = getDb().select().from(settings).where(eq(settings.key, key)).get();
+export async function getSetting(key: string, fallback: string): Promise<string> {
+  await ensureSchema();
+  const row = await getDb().select().from(settings).where(eq(settings.key, key)).get();
   return row?.value ?? fallback;
 }
 
-export function setSetting(key: string, value: string) {
-  getDb()
+export async function setSetting(key: string, value: string) {
+  await ensureSchema();
+  await getDb()
     .insert(settings)
     .values({ key, value })
     .onConflictDoUpdate({ target: settings.key, set: { value } })
     .run();
 }
 
-export function getWorkspaceStats() {
+export async function getWorkspaceStats() {
+  await ensureSchema();
   const db = getDb();
-  const count = (table: typeof projects | typeof boards | typeof elements | typeof tasks | typeof clients | typeof activities | typeof connections) =>
-    Number(db.select({ c: sql<number>`count(*)` }).from(table).get()?.c ?? 0);
+  const count = async (
+    table:
+      | typeof projects
+      | typeof boards
+      | typeof elements
+      | typeof tasks
+      | typeof clients
+      | typeof activities
+      | typeof connections,
+  ) => Number((await db.select({ c: sql<number>`count(*)` }).from(table).get())?.c ?? 0);
   return {
-    projects: count(projects),
-    boards: count(boards),
-    elements: count(elements),
-    tasks: count(tasks),
-    clients: count(clients),
-    activities: count(activities),
-    connections: count(connections),
+    projects: await count(projects),
+    boards: await count(boards),
+    elements: await count(elements),
+    tasks: await count(tasks),
+    clients: await count(clients),
+    activities: await count(activities),
+    connections: await count(connections),
   };
 }
 
-export function getExportData() {
+export async function getExportData() {
+  await ensureSchema();
   const db = getDb();
+  const [projectRows, clientRows, boardRows, elementRows, taskRows, connectionRows, activityRows, messageRows, settingRows] =
+    await Promise.all([
+      db.select().from(projects).all(),
+      db.select().from(clients).all(),
+      db.select().from(boards).all(),
+      db.select().from(elements).all(),
+      db.select().from(tasks).all(),
+      db.select().from(connections).all(),
+      db.select().from(activities).all(),
+      db.select().from(aiMessages).all(),
+      db.select().from(settings).all(),
+    ]);
   return {
     exportedAt: new Date().toISOString(),
-    projects: db.select().from(projects).all(),
-    clients: db.select().from(clients).all(),
-    boards: db.select().from(boards).all(),
-    elements: db.select().from(elements).all(),
-    tasks: db.select().from(tasks).all(),
-    connections: db.select().from(connections).all(),
-    activities: db.select().from(activities).all(),
-    aiMessages: db.select().from(aiMessages).all(),
-    settings: db.select().from(settings).all(),
+    projects: projectRows,
+    clients: clientRows,
+    boards: boardRows,
+    elements: elementRows,
+    tasks: taskRows,
+    connections: connectionRows,
+    activities: activityRows,
+    aiMessages: messageRows,
+    settings: settingRows,
   };
 }

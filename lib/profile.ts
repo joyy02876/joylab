@@ -17,12 +17,12 @@ export function initialsFor(name: string): string {
   return letters.toUpperCase();
 }
 
-export function getProfile(): LocalProfile {
-  const name = getSetting("profileName", "").trim();
+export async function getProfile(): Promise<LocalProfile> {
+  const name = (await getSetting("profileName", "")).trim();
   return {
     name,
-    role: getSetting("profileRole", "").trim(),
+    role: (await getSetting("profileRole", "")).trim(),
     initials: initialsFor(name),
-    onboarded: getSetting("onboarded", "") === "1",
+    onboarded: (await getSetting("onboarded", "")) === "1",
   };
 }

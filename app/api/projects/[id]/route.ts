@@ -1,5 +1,5 @@
 import { and, eq, inArray, or } from "drizzle-orm";
-import { getDb, nowIso } from "@/db/client";
+import { ensureSchema, getDb, nowIso } from "@/db/client";
 import { activities, aiMessages, boards, connections, elements, projects, tasks } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { getProjectBundle } from "@/lib/data";
@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params;
-  const bundle = getProjectBundle(id);
+  const bundle = await getProjectBundle(id);
   if (!bundle) return notFound("Project not found");
   return ok(bundle);
 }
@@ -20,8 +20,9 @@ export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   const parsed = await parseJson(request, projectUpdateSchema);
   if (!parsed.success) return parsed.response;
+  await ensureSchema();
   const db = getDb();
-  const existing = db.select().from(projects).where(eq(projects.id, id)).get();
+  const existing = await db.select().from(projects).where(eq(projects.id, id)).get();
   if (!existing) return notFound("Project not found");
 
   const input = parsed.data;
@@ -32,50 +33,45 @@ export async function PATCH(request: Request, { params }: Params) {
   if (input.status !== undefined && input.status !== existing.status) {
     if (input.status === "completed") {
       update.completedAt = nowIso();
-      logActivity({ projectId: id, type: "project.completed", summary: `Completed “${existing.title}”` });
+      await logActivity({ projectId: id, type: "project.completed", summary: `Completed “${existing.title}”` });
     } else {
       update.completedAt = null;
-      logActivity({
+      await logActivity({
         projectId: id,
         type: "project.status",
         summary: `Moved “${existing.title}” to ${statusLabel(input.status)}`,
       });
     }
   } else if (Object.keys(update).length > 1) {
-    logActivity({ projectId: id, type: "project.updated", summary: `Updated project details` });
+    await logActivity({ projectId: id, type: "project.updated", summary: `Updated project details` });
   }
 
-  db.update(projects).set(update).where(eq(projects.id, id)).run();
-  const project = db.select().from(projects).where(eq(projects.id, id)).get();
+  await db.update(projects).set(update).where(eq(projects.id, id)).run();
+  const project = await db.select().from(projects).where(eq(projects.id, id)).get();
   return ok({ project });
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
+  await ensureSchema();
   const db = getDb();
-  const existing = db.select().from(projects).where(eq(projects.id, id)).get();
+  const existing = await db.select().from(projects).where(eq(projects.id, id)).get();
   if (!existing) return notFound("Project not found");
 
-  const boardIds = db
-    .select({ id: boards.id })
-    .from(boards)
-    .where(eq(boards.projectId, id))
-    .all()
-    .map((b) => b.id);
-  const taskIds = db
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(eq(tasks.projectId, id))
-    .all()
-    .map((t) => t.id);
+  const boardIds = (
+    await db.select({ id: boards.id }).from(boards).where(eq(boards.projectId, id)).all()
+  ).map((b) => b.id);
+  const taskIds = (
+    await db.select({ id: tasks.id }).from(tasks).where(eq(tasks.projectId, id)).all()
+  ).map((t) => t.id);
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
     if (boardIds.length > 0) {
-      tx.delete(elements).where(inArray(elements.boardId, boardIds)).run();
-      tx.delete(aiMessages).where(inArray(aiMessages.boardId, boardIds)).run();
+      await tx.delete(elements).where(inArray(elements.boardId, boardIds)).run();
+      await tx.delete(aiMessages).where(inArray(aiMessages.boardId, boardIds)).run();
     }
     if (taskIds.length > 0) {
-      tx.delete(connections)
+      await tx.delete(connections)
         .where(
           or(
             ...taskIds.flatMap((taskId) => [
@@ -87,7 +83,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         .run();
     }
     if (boardIds.length > 0) {
-      tx.delete(connections)
+      await tx.delete(connections)
         .where(
           or(
             ...boardIds.flatMap((boardId) => [
@@ -98,7 +94,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         )
         .run();
     }
-    tx.delete(connections)
+    await tx.delete(connections)
       .where(
         or(
           and(eq(connections.fromType, "project"), eq(connections.fromId, id)),
@@ -106,11 +102,11 @@ export async function DELETE(_request: Request, { params }: Params) {
         ),
       )
       .run();
-    tx.delete(aiMessages).where(eq(aiMessages.projectId, id)).run();
-    tx.delete(activities).where(eq(activities.projectId, id)).run();
-    tx.delete(tasks).where(eq(tasks.projectId, id)).run();
-    tx.delete(boards).where(eq(boards.projectId, id)).run();
-    tx.delete(projects).where(eq(projects.id, id)).run();
+    await tx.delete(aiMessages).where(eq(aiMessages.projectId, id)).run();
+    await tx.delete(activities).where(eq(activities.projectId, id)).run();
+    await tx.delete(tasks).where(eq(tasks.projectId, id)).run();
+    await tx.delete(boards).where(eq(boards.projectId, id)).run();
+    await tx.delete(projects).where(eq(projects.id, id)).run();
   });
 
   return ok({ deleted: true });

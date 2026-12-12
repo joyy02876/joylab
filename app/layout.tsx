@@ -14,10 +14,10 @@ export const metadata: Metadata = {
 
 const themeScript = `(function(){try{var t=localStorage.getItem('joylab-theme');if(t==='light'){document.documentElement.classList.add('light')}}catch(e){}})();`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const workspaceName = getSetting("workspaceName", "JOY LAB Studio");
-  const profile = getProfile();
-  const aiConfig = getAiConfig();
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const workspaceName = await getSetting("workspaceName", "JOY LAB Studio");
+  const profile = await getProfile();
+  const aiConfig = await getAiConfig();
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

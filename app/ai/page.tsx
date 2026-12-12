@@ -10,9 +10,9 @@ export default async function AiPage({
   searchParams: Promise<{ projectId?: string; boardId?: string }>;
 }) {
   const params = await searchParams;
-  const config = getAiConfig();
-  const projects = listProjects().map((p) => ({ id: p.id, title: p.title }));
-  const boards = listBoards().map((b) => ({ id: b.id, title: b.title, projectId: b.projectId }));
+  const config = await getAiConfig();
+  const projects = (await listProjects()).map((p) => ({ id: p.id, title: p.title }));
+  const boards = (await listBoards()).map((b) => ({ id: b.id, title: b.title, projectId: b.projectId }));
 
   return (
     <div className="page">

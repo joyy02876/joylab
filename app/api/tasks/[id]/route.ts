@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { getDb, nowIso } from "@/db/client";
+import { ensureSchema, getDb, nowIso } from "@/db/client";
 import { tasks } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { notFound, ok, parseJson } from "@/lib/http";
@@ -11,8 +11,9 @@ export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   const parsed = await parseJson(request, taskUpdateSchema);
   if (!parsed.success) return parsed.response;
+  await ensureSchema();
   const db = getDb();
-  const existing = db.select().from(tasks).where(eq(tasks.id, id)).get();
+  const existing = await db.select().from(tasks).where(eq(tasks.id, id)).get();
   if (!existing) return notFound("Task not found");
 
   const update: Record<string, unknown> = { updatedAt: nowIso() };
@@ -21,7 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   if (parsed.data.status && parsed.data.status !== existing.status) {
     update.completedAt = parsed.data.status === "done" ? nowIso() : null;
-    logActivity({
+    await logActivity({
       projectId: existing.projectId,
       type: parsed.data.status === "done" ? "task.completed" : "task.updated",
       summary:
@@ -30,16 +31,17 @@ export async function PATCH(request: Request, { params }: Params) {
           : `Moved task “${existing.title}” to ${parsed.data.status}`,
     });
   }
-  db.update(tasks).set(update).where(eq(tasks.id, id)).run();
-  const task = db.select().from(tasks).where(eq(tasks.id, id)).get();
+  await db.update(tasks).set(update).where(eq(tasks.id, id)).run();
+  const task = await db.select().from(tasks).where(eq(tasks.id, id)).get();
   return ok({ task });
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params;
+  await ensureSchema();
   const db = getDb();
-  const existing = db.select().from(tasks).where(eq(tasks.id, id)).get();
+  const existing = await db.select().from(tasks).where(eq(tasks.id, id)).get();
   if (!existing) return notFound("Task not found");
-  db.delete(tasks).where(eq(tasks.id, id)).run();
+  await db.delete(tasks).where(eq(tasks.id, id)).run();
   return ok({ deleted: true });
 }

@@ -1,6 +1,6 @@
 import { getBoardBundle, getProjectBundle, listAiMessages } from "@/lib/data";
 import { AiNotConfiguredError, buildContext, getAiConfig, runAiChat } from "@/lib/ai";
-import { getDb, newId, nowIso } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
 import { aiMessages } from "@/db/schema";
 import { badRequest, notFound, ok, parseJson } from "@/lib/http";
 import { aiChatSchema } from "@/lib/schemas";
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return parsed.response;
   const input = parsed.data;
 
-  const config = getAiConfig();
+  const config = await getAiConfig();
   if (!config.configured) {
     return NextResponse.json(
       {
@@ -23,14 +23,15 @@ export async function POST(request: Request) {
     );
   }
 
-  if (input.boardId && !getBoardBundle(input.boardId)) return notFound("Board not found");
-  if (input.projectId && !getProjectBundle(input.projectId)) return notFound("Project not found");
+  if (input.boardId && !(await getBoardBundle(input.boardId))) return notFound("Board not found");
+  if (input.projectId && !(await getProjectBundle(input.projectId))) return notFound("Project not found");
   if (input.mode === "organizer" && !input.boardId) {
     return badRequest("The Board Organizer needs a board attached for context");
   }
 
+  await ensureSchema();
   const db = getDb();
-  const history = listAiMessages(input.projectId, input.boardId)
+  const history = (await listAiMessages(input.projectId, input.boardId))
     .filter((m) => m.role === "user" || m.role === "assistant")
     .slice(-8)
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
@@ -44,10 +45,10 @@ export async function POST(request: Request) {
     content: input.message,
     createdAt: nowIso(),
   };
-  db.insert(aiMessages).values(userMessage).run();
+  await db.insert(aiMessages).values(userMessage).run();
 
   try {
-    const context = buildContext({ projectId: input.projectId, boardId: input.boardId });
+    const context = await buildContext({ projectId: input.projectId, boardId: input.boardId });
     const reply = await runAiChat({
       mode: input.mode,
       messages: [...history, { role: "user", content: input.message }],
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
       content: reply,
       createdAt: nowIso(),
     };
-    db.insert(aiMessages).values(assistantMessage).run();
+    await db.insert(aiMessages).values(assistantMessage).run();
     return ok({ userMessage, assistantMessage });
   } catch (error) {
     if (error instanceof AiNotConfiguredError) {

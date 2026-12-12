@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export default async function BoardsPage({ searchParams }: { searchParams: Promise<{ projectId?: string }> }) {
   const { projectId } = await searchParams;
-  const boards = listBoards();
-  const projects = listProjects();
+  const boards = await listBoards();
+  const projects = await listProjects();
   const filtered = projectId ? boards.filter((b) => b.projectId === projectId) : boards;
   const activeProject = projectId ? projects.find((p) => p.id === projectId) : null;
 

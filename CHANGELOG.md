@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 — 2026-12-12
+
+### Added
+
+- **Serverless deployment path.** The data layer now uses `@libsql/client` with Drizzle, so the same schema runs on a local SQLite file (no configuration) or a hosted Turso database via `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`. This makes a permanent Vercel deployment possible without a persistent disk.
+- **Uploads stored in the database.** Images are saved to a `files` table and served from `/api/files/[name]`, so they survive redeploys and work on ephemeral hosting. Existing local uploads still resolve from `./data/uploads` as a fallback.
+- Schema bootstrap is idempotent and runs in a single batched request, cached per process.
+
+### Changed
+
+- All data access is asynchronous end to end (pages, API routes, AI context builder, profile, seed).
+- Uploads are capped at 3 MB so every request stays under the 4.5 MB serverless body limit.
+- Settings shows whether data is local or hosted and adjusts the backup notes accordingly.
+- `better-sqlite3` removed; `@libsql/client` added.
+
 ## 0.2.0 — 2026-12-04
 
 ### Added

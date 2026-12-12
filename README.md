@@ -4,7 +4,7 @@ An AI-powered creative operating system. Local-first, single-user, built to be l
 
 JOY LAB is a workspace for photographers, filmmakers, designers, writers and independent studios: freeform canvas, projects that hold everything together, an honest intelligence layer, and — next — a project reflection system (Project Autopsy) that turns finished work into better future work.
 
-This repository is **v0.1.0**: the foundation and the four core experiences are working. Everything in the sidebar works. Nothing is a mockup.
+This repository is **v0.2.1**: the foundation and the four core experiences are working. Everything in the sidebar works. Nothing is a mockup.
 
 ## What works today
 
@@ -16,7 +16,7 @@ This repository is **v0.1.0**: the foundation and the four core experiences are 
 - **Search** — ⌘K across projects, boards, tasks, clients and board element text.
 - **Welcome & profile** — three-step orientation on first run (with an optional example workspace), a local profile with avatar and role, and a clear Project → Board → AI Studio flow.
 - **Settings** — workspace name, theme, AI connection (test-before-save), data paths, JSON export, backup instructions, honest roadmap.
-- **Local data** — SQLite + files on disk. No account, no cloud dependency.
+- **Your data, your choice** — local SQLite + files by default, or hosted libSQL (Turso) for a permanent serverless deployment. No account inside the app, no cloud dependency required.
 
 ## Quick start
 
@@ -54,13 +54,16 @@ Models are never called automatically, and image files are not sent — only boa
 
 ## Data
 
-| What | Where |
-| --- | --- |
-| SQLite database | `./data/joylab.db` |
-| Uploaded images | `./data/uploads/` |
-| Override location | `JOYLAB_DATA_DIR` env var |
+| Mode | Database | Uploaded images |
+| --- | --- | --- |
+| Local (default) | `./data/joylab.db` | `./data/uploads/` |
+| Hosted libSQL | `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` | stored in the `files` table |
 
-Back up by stopping the app and copying `data/`. Export a JSON snapshot from Settings or `GET /api/export`.
+Local mode overrides its folder with `JOYLAB_DATA_DIR`. If the two Turso variables are present they take precedence and nothing touches the local filesystem.
+
+Back up local mode by stopping the app and copying `data/`. In hosted mode use the Turso dashboard (point-in-time backups) and/or export a JSON snapshot from Settings or `GET /api/export`.
+
+Uploads accept PNG, JPG, WEBP and GIF up to 3 MB each. That cap keeps every request under the 4.5 MB serverless body limit and images live in the database, so they survive redeploys.
 
 ## Scripts
 
@@ -74,18 +77,27 @@ npm run typecheck  # strict TypeScript check (Next 16 removed `next lint`)
 
 ## Deployment
 
-The app is a standard Next.js server with a persistent filesystem requirement (SQLite + uploads). Any host with a persistent volume works — a small Fly.io machine with a volume mounted at `/data` plus `JOYLAB_DATA_DIR=/data` is a valid shape. Do not deploy to a platform with an ephemeral filesystem and expect boards to survive.
+### Permanent URL, no server to babysit (Vercel + Turso)
 
-This repo ships a `Dockerfile` and `fly.toml` for that setup:
+Vercel's free tier gives a permanent HTTPS URL with no cold disk. Because its filesystem is ephemeral, the database and uploads move to [Turso](https://turso.tech), a hosted libSQL (SQLite-compatible) service with a free tier.
+
+1. Create a database: `turso db create joylab` (or via the dashboard).
+2. Copy `TURSO_DATABASE_URL` and a token from `turso db tokens create joylab`.
+3. Import this repository into Vercel and set both variables for Production, Preview and Development.
+4. Deploy. Tables are created automatically on the first request; the first visit opens the Welcome screen, where **Enter the workspace** seeds the example project set.
+
+The schema bootstrap is idempotent, so redeploys and cold starts are safe. To copy an existing local workspace into Turso, start the app with both variables set and use the JSON export/import path, or run `POST /api/seed` on an empty hosted database.
+
+### Local / self-hosted with a persistent disk
+
+Without the Turso variables the app runs on a local SQLite file. Any host with a persistent volume works — this repo still ships a `Dockerfile` and `fly.toml`:
 
 ```bash
 fly volumes create joylab_data --region cdg --size 1
 fly deploy
 ```
 
-The volume survives redeploys. Post a `POST /api/seed` once to load the example workspace into a fresh database. If you only need a quick look from another device, run `npm run build && npm run start` locally and point a tunnel at port 3100.
-
-GitHub hosts the source. It does not host the database.
+Mount the volume at `/data` and set `JOYLAB_DATA_DIR=/data`. Do not deploy local mode to a platform with an ephemeral filesystem and expect boards to survive.
 
 ## Documents
 

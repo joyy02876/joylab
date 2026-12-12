@@ -6,8 +6,8 @@
 | --- | --- |
 | Framework | Next.js 16 (App Router), React 19, TypeScript |
 | Styling | Tailwind CSS v4 + a small design-token layer in `app/globals.css` |
-| Database | SQLite via `better-sqlite3` and Drizzle ORM |
-| Files | Local filesystem under `data/uploads`, served through a guarded route |
+| Database | libSQL through `@libsql/client` + Drizzle ORM — local SQLite file by default, hosted Turso when `TURSO_DATABASE_URL` is set |
+| Files | Images stored in a `files` table and served through a guarded route; legacy `data/uploads` files remain readable |
 | AI | Provider-independent server-side adapter for OpenAI-compatible chat completions |
 | State | Server-rendered data + focused client state for the canvas and dialogs |
 
@@ -28,7 +28,7 @@ app/
 components/                   shell, canvas, dialogs, task list, graphs, AI studio
 db/
   schema.ts                   Drizzle table definitions
-  client.ts                   SQLite singleton, idempotent schema bootstrap, paths
+  client.ts                   libSQL singleton, idempotent schema bootstrap, paths
 lib/
   data.ts                     read model / query layer used by pages
   schemas.ts                  Zod input validation
@@ -95,9 +95,10 @@ Bulk replacement is the right first strategy for a single-user local app: it is 
 
 Same code supports local development, private local use, self-hosting and future multi-user cloud:
 
-- **Now:** `next dev` / `next start` on macOS with `./data`.
+- **Now:** `next dev` / `next start` on macOS with `./data` (libSQL `file:` URL).
+- **Permanent serverless:** Vercel + Turso; set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, schema bootstraps itself, uploads live in the `files` table (3 MB per image).
 - **Self-host:** Node server + persistent volume, `JOYLAB_DATA_DIR` pointing at it.
-- **Production multi-user (future):** swap SQLite for PostgreSQL in Drizzle, add authentication/authorization, move uploads to object storage, add element-level versioning. The read/write layer is already isolated in `lib/data.ts` and route handlers.
+- **Production multi-user (future):** add authentication/authorization, consider PostgreSQL for heavier concurrency, move uploads to object storage, add element-level versioning. The read/write layer is already isolated in `lib/data.ts` and route handlers.
 
 ## Known limitations (intentional)
 
@@ -106,4 +107,5 @@ Same code supports local development, private local use, self-hosting and future
 - No canvas connectors/arrows yet, although the data model has connections.
 - Project Autopsy has no UI yet; the data model already supports activities and future reviews.
 - AI does not propose applyable structured actions yet; it produces text.
-- `next build` warns that the dynamic upload path (`path.join(UPLOAD_DIR, filename)`) causes whole-project tracing. Harmless for local and Node-server deployment; revisit `outputFileTracingExcludes` if we move to standalone/serverless packaging.
+- Uploads are capped at 3 MB because serverless request bodies cap at 4.5 MB and base64 storage adds ~33%.
+- The legacy disk fallback in `/api/files/[name]` references `UPLOAD_DIR`; harmless locally, unused on Vercel.

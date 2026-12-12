@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import Database from "better-sqlite3";
-import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { createClient, type Client } from "@libsql/client";
+import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 
 export const DATA_DIR =
@@ -11,6 +11,15 @@ export const DATA_DIR =
 
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 export const DB_PATH = path.join(DATA_DIR, "joylab.db");
+
+const remoteUrl = process.env.TURSO_DATABASE_URL?.trim();
+const remoteToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+export const REMOTE_DATABASE = Boolean(remoteUrl);
+export const DATABASE_URL = remoteUrl
+  ? remoteUrl.replace(/^libsql:\/\//, "https://")
+  : `file:${DB_PATH}`;
+export const DATABASE_LABEL = REMOTE_DATABASE ? "Turso (hosted libSQL)" : "Local SQLite file";
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -111,32 +120,60 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS files (
+  name TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `;
 
-type Db = BetterSQLite3Database<typeof schema>;
+type Db = LibSQLDatabase<typeof schema>;
 
 const globalForDb = globalThis as unknown as {
   __joylabDb?: Db;
-  __joylabSqlite?: Database.Database;
+  __joylabClient?: Client;
+  __joylabSchema?: Promise<void>;
 };
 
-function createDb(): Db {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  const sqlite = new Database(DB_PATH);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.exec(SCHEMA_SQL);
-  const db = drizzle(sqlite, { schema });
-  globalForDb.__joylabSqlite = sqlite;
-  return db;
+function getClient(): Client {
+  if (!globalForDb.__joylabClient) {
+    if (!REMOTE_DATABASE) fs.mkdirSync(DATA_DIR, { recursive: true });
+    globalForDb.__joylabClient = createClient({
+      url: DATABASE_URL,
+      authToken: remoteToken || undefined,
+    });
+  }
+  return globalForDb.__joylabClient;
 }
 
 export function getDb(): Db {
   if (!globalForDb.__joylabDb) {
-    globalForDb.__joylabDb = createDb();
+    globalForDb.__joylabDb = drizzle(getClient(), { schema });
   }
   return globalForDb.__joylabDb;
+}
+
+function splitStatements(sqlText: string): string[] {
+  return sqlText
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+}
+
+export async function ensureSchema(): Promise<void> {
+  if (!globalForDb.__joylabSchema) {
+    globalForDb.__joylabSchema = (async () => {
+      await getClient().batch(splitStatements(SCHEMA_SQL), "write");
+    })();
+  }
+  try {
+    await globalForDb.__joylabSchema;
+  } catch (error) {
+    globalForDb.__joylabSchema = undefined;
+    throw error;
+  }
 }
 
 export function nowIso(): string {

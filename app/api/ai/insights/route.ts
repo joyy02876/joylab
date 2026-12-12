@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       ? (body as { boardId: string }).boardId
       : null;
   if (!boardId) return badRequest("boardId is required");
-  const result = analyzeBoardLocally(boardId);
+  const result = await analyzeBoardLocally(boardId);
   if (!result) return notFound("Board not found");
   return ok(result);
 }

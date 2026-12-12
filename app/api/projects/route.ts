@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { getDb, newId, nowIso } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
 import { clients, projects } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { listProjects } from "@/lib/data";
@@ -9,7 +9,7 @@ import { projectCreateSchema } from "@/lib/schemas";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   try {
-    const list = listProjects({
+    const list = await listProjects({
       q: searchParams.get("q") ?? undefined,
       status: searchParams.get("status") ?? undefined,
       type: searchParams.get("type") ?? undefined,
@@ -24,9 +24,10 @@ export async function POST(request: Request) {
   const parsed = await parseJson(request, projectCreateSchema);
   if (!parsed.success) return parsed.response;
   const input = parsed.data;
+  await ensureSchema();
   const db = getDb();
   if (input.clientId) {
-    const client = db.select().from(clients).where(eq(clients.id, input.clientId)).get();
+    const client = await db.select().from(clients).where(eq(clients.id, input.clientId)).get();
     if (!client) return badRequest("The selected client does not exist");
   }
   const now = nowIso();
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
     createdAt: now,
     updatedAt: now,
   };
-  db.insert(projects).values(project).run();
-  logActivity({ projectId: project.id, type: "project.created", summary: `Created project “${project.title}”` });
+  await db.insert(projects).values(project).run();
+  await logActivity({ projectId: project.id, type: "project.created", summary: `Created project “${project.title}”` });
   return ok({ project }, { status: 201 });
 }

@@ -1,4 +1,4 @@
-import { getDb, newId, nowIso } from "@/db/client";
+import { ensureSchema, getDb, newId, nowIso } from "@/db/client";
 import {
   activities,
   boards,
@@ -46,7 +46,8 @@ function el(
   };
 }
 
-export function seedExampleWorkspace() {
+export async function seedExampleWorkspace() {
+  await ensureSchema();
   const db = getDb();
   const now = nowIso();
 
@@ -261,14 +262,14 @@ export function seedExampleWorkspace() {
     { id: newId(), projectId: p4.id, boardId: null, type: "project.completed", summary: "Completed “Salt & Static — Editorial”", createdAt: daysAgo(40, 12) },
   ];
 
-  db.transaction((tx) => {
-    tx.insert(clients).values([clientMarlow, clientAster, clientInes]).run();
-    tx.insert(projects).values([p1, p2, p3, p4]).run();
-    tx.insert(boards).values([b1, b2, b3, b4, b5]).run();
-    tx.insert(elements).values(elementRows).run();
-    tx.insert(tasks).values(taskRows).run();
-    tx.insert(connections).values(connectionRows).run();
-    tx.insert(activities).values(activityRows).run();
+  await db.transaction(async (tx) => {
+    await tx.insert(clients).values([clientMarlow, clientAster, clientInes]).run();
+    await tx.insert(projects).values([p1, p2, p3, p4]).run();
+    await tx.insert(boards).values([b1, b2, b3, b4, b5]).run();
+    await tx.insert(elements).values(elementRows).run();
+    await tx.insert(tasks).values(taskRows).run();
+    await tx.insert(connections).values(connectionRows).run();
+    await tx.insert(activities).values(activityRows).run();
   });
 
   return { projects: 4, boards: 5, elements: elementRows.length, tasks: taskRows.length };

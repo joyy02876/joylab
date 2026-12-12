@@ -1,4 +1,5 @@
 import { getWorkspaceStats } from "@/lib/data";
+import { REMOTE_DATABASE } from "@/db/client";
 import { getProfile } from "@/lib/profile";
 import { WelcomeForm } from "@/components/welcome-form";
 
@@ -28,7 +29,7 @@ export default async function WelcomePage() {
         )}
       </header>
 
-      <WelcomeForm profile={profile} projectCount={stats.projects} />
+      <WelcomeForm hosted={REMOTE_DATABASE} profile={profile} projectCount={stats.projects} />
     </div>
   );
 }

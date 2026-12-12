@@ -50,11 +50,13 @@ export function AppShell({
   workspaceName,
   profile,
   aiConfig,
+  hosted,
   children,
 }: {
   workspaceName: string;
   profile: ShellProfile;
   aiConfig: AiConfigStatus;
+  hosted: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -127,7 +129,9 @@ export function AppShell({
             Settings
           </Link>
           <p className="px-2.5 text-[10px] leading-relaxed" style={{ color: "var(--faint)" }}>
-            Local-first. Your boards live on this machine.
+            {hosted
+              ? "Hosted workspace. Your data lives in your own database."
+              : "Local-first. Your boards live on this machine."}
           </p>
         </div>
       </aside>

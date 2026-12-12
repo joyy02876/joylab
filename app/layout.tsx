@@ -4,6 +4,7 @@ import { getSetting } from "@/lib/data";
 import { getProfile } from "@/lib/profile";
 import { getAiConfig } from "@/lib/ai";
 import { AppShell } from "@/components/app-shell";
+import { REMOTE_DATABASE } from "@/db/client";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <AppShell workspaceName={workspaceName} profile={profile} aiConfig={aiConfig}>
+        <AppShell
+          workspaceName={workspaceName}
+          profile={profile}
+          aiConfig={aiConfig}
+          hosted={REMOTE_DATABASE}
+        >
           {children}
         </AppShell>
       </body>

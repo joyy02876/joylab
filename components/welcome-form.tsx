@@ -12,7 +12,15 @@ interface WelcomeProfile {
   onboarded: boolean;
 }
 
-export function WelcomeForm({ profile, projectCount }: { profile: WelcomeProfile; projectCount: number }) {
+export function WelcomeForm({
+  profile,
+  projectCount,
+  hosted,
+}: {
+  profile: WelcomeProfile;
+  projectCount: number;
+  hosted: boolean;
+}) {
   const router = useRouter();
   const [name, setName] = useState(profile.name);
   const [role, setRole] = useState(profile.role);
@@ -107,7 +115,9 @@ export function WelcomeForm({ profile, projectCount }: { profile: WelcomeProfile
           </li>
         ))}
         <li className="text-[11.5px] leading-relaxed" style={{ color: "var(--faint)", paddingLeft: 50 }}>
-          Everything is stored locally in plain files you can export at any time. No account, no subscription.
+          {hosted
+            ? "Everything is stored in your private workspace database and can be exported at any time. No account inside the app, no subscription."
+            : "Everything is stored locally in plain files you can export at any time. No account, no subscription."}
         </li>
       </ol>
 

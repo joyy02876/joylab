@@ -2,7 +2,16 @@ import { getBoardBundle, getProjectBundle, elementPlainText, getSetting } from "
 import type { AiConfigStatus, AiProvider, ElementContent } from "@/lib/types";
 
 export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
-export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+// 2.0 Flash was shut down in June 2026 and 2.5 Flash reroutes to 3.5 Flash-Lite, so
+// name current models explicitly instead of relying on retired aliases.
+export const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.8-flash"];
+
+/** Gemini 3/4 models cannot turn thinking off; 2.5 models can. */
+function geminiReasoning(model: string): "none" | "minimal" | undefined {
+  if (/^gemini-2\.5/.test(model)) return "none";
+  if (/^gemini-[34][.-]/.test(model)) return "minimal";
+  return undefined;
+}
 
 export const AI_MODES = [
   {
@@ -109,6 +118,14 @@ async function postChat(options: {
 }): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 60_000);
+  const body: Record<string, unknown> = {
+    model: options.model,
+    temperature: options.temperature ?? 0.8,
+    max_tokens: options.maxTokens,
+    messages: options.messages,
+  };
+  const reasoning = geminiReasoning(options.model);
+  if (reasoning) body.reasoning_effort = reasoning;
   try {
     const res = await fetch(`${options.baseUrl}/chat/completions`, {
       method: "POST",
@@ -116,12 +133,7 @@ async function postChat(options: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${options.apiKey}`,
       },
-      body: JSON.stringify({
-        model: options.model,
-        temperature: options.temperature ?? 0.8,
-        max_tokens: options.maxTokens,
-        messages: options.messages,
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -148,13 +160,14 @@ export async function testAiConnection(apiKey: string, preferredModel?: string):
     process.env.OPENAI_BASE_URL ||
     GEMINI_BASE_URL
   ).replace(/\/$/, "");
-  // Fast non-thinking model first: free-tier 2.5 models can sit in a queue for many seconds.
-  const candidates = [preferredModel, process.env.AI_MODEL, "gemini-2.0-flash", ...GEMINI_MODELS, "gpt-4o-mini"].filter(
+  // Fast Flash-Lite first: cheapest free-tier path, and clearly current.
+  const candidates = [preferredModel, process.env.AI_MODEL, ...GEMINI_MODELS, "gemini-2.5-flash", "gpt-4o-mini"].filter(
     (model): model is string => Boolean(model && model.trim()),
   );
   const tried = new Set<string>();
   let lastDetail = "";
   let timeouts = 0;
+  let rateLimited = false;
 
   for (const model of candidates) {
     if (tried.has(model)) continue;
@@ -166,7 +179,7 @@ export async function testAiConnection(apiKey: string, preferredModel?: string):
           baseUrl,
           apiKey,
           model,
-          maxTokens: 16,
+          maxTokens: 256,
           temperature: 0,
           timeoutMs: 12_000,
           messages: [{ role: "user", content: "Reply with the single word: ready" }],
@@ -179,7 +192,8 @@ export async function testAiConnection(apiKey: string, preferredModel?: string):
           throw new AiConnectError("That key was rejected by the provider. Check it was copied completely and is enabled.");
         }
         if (error.status === 429) {
-          throw new AiConnectError("The provider says this key is rate-limited right now. Try again in a minute.");
+          rateLimited = true;
+          break;
         }
         if (error.name === "AbortError") {
           timeouts += 1;
@@ -200,6 +214,9 @@ export async function testAiConnection(apiKey: string, preferredModel?: string):
     throw new AiConnectError(
       "Gemini didn't answer within 12 seconds. Free-tier models sometimes queue — press Connect & test once more. If it keeps failing, create a fresh key in Google AI Studio and try that.",
     );
+  }
+  if (rateLimited) {
+    throw new AiConnectError("The provider says this key is rate-limited right now. Try again in a minute.");
   }
   throw new AiConnectError(
     lastDetail

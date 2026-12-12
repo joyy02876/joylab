@@ -39,7 +39,7 @@ JOY LAB ships with a working connector for **Google Gemini**, which has a free t
 
 ```bash
 GEMINI_API_KEY=AIza...
-# AI_MODEL=gemini-2.5-flash   # optional
+# AI_MODEL=gemini-3.5-flash-lite   # optional
 ```
 
 Any OpenAI-compatible endpoint still works:

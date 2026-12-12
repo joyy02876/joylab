@@ -4,6 +4,8 @@ import { getSetting, setSetting } from "@/lib/data";
 import { ok, parseJson } from "@/lib/http";
 import { aiConnectSchema } from "@/lib/schemas";
 
+export const maxDuration = 60;
+
 function envKeyManaged(): boolean {
   return Boolean(
     (process.env.GEMINI_API_KEY ?? "").trim() ||

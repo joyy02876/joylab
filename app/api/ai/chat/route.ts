@@ -6,6 +6,8 @@ import { badRequest, notFound, ok, parseJson } from "@/lib/http";
 import { aiChatSchema } from "@/lib/schemas";
 import { NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const parsed = await parseJson(request, aiChatSchema);
   if (!parsed.success) return parsed.response;

@@ -148,44 +148,59 @@ export async function testAiConnection(apiKey: string, preferredModel?: string):
     process.env.OPENAI_BASE_URL ||
     GEMINI_BASE_URL
   ).replace(/\/$/, "");
-  const candidates = [preferredModel, process.env.AI_MODEL, ...GEMINI_MODELS, "gpt-4o-mini"].filter(
+  // Fast non-thinking model first: free-tier 2.5 models can sit in a queue for many seconds.
+  const candidates = [preferredModel, process.env.AI_MODEL, "gemini-2.0-flash", ...GEMINI_MODELS, "gpt-4o-mini"].filter(
     (model): model is string => Boolean(model && model.trim()),
   );
   const tried = new Set<string>();
   let lastDetail = "";
+  let timeouts = 0;
 
   for (const model of candidates) {
     if (tried.has(model)) continue;
     tried.add(model);
-    try {
-      await postChat({
-        baseUrl,
-        apiKey,
-        model,
-        maxTokens: 16,
-        temperature: 0,
-        timeoutMs: 20_000,
-        messages: [{ role: "user", content: "Reply with the single word: ready" }],
-      });
-      return { model };
-    } catch (err) {
-      const error = err as Error & { status?: number };
-      lastDetail = error.message;
-      if (error.status === 401 || error.status === 403) {
-        throw new AiConnectError("That key was rejected by the provider. Check it was copied completely and is enabled.");
+    const attempts = tried.size === 1 ? 2 : 1;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        await postChat({
+          baseUrl,
+          apiKey,
+          model,
+          maxTokens: 16,
+          temperature: 0,
+          timeoutMs: 12_000,
+          messages: [{ role: "user", content: "Reply with the single word: ready" }],
+        });
+        return { model };
+      } catch (err) {
+        const error = err as Error & { status?: number };
+        lastDetail = error.message;
+        if (error.status === 401 || error.status === 403 || (error.status === 400 && /api key/i.test(error.message))) {
+          throw new AiConnectError("That key was rejected by the provider. Check it was copied completely and is enabled.");
+        }
+        if (error.status === 429) {
+          throw new AiConnectError("The provider says this key is rate-limited right now. Try again in a minute.");
+        }
+        if (error.name === "AbortError") {
+          timeouts += 1;
+          continue;
+        }
+        if (error.name === "TypeError") {
+          throw new AiConnectError("Could not reach the provider from the server. Try again in a moment.");
+        }
+        // 404 / 400 usually means this model is not available to the key — try the next one.
+        if (error.status === 404 || error.status === 400) break;
+        throw new AiConnectError(lastDetail || "Could not reach the provider.");
       }
-      if (error.status === 429) {
-        throw new AiConnectError("The provider says this key is rate-limited right now. Try again in a minute.");
-      }
-      if (error.name === "AbortError") {
-        throw new AiConnectError("The provider did not answer in time. Check your connection and try again.");
-      }
-      // 404 / 400 usually means this model is not available to the key — try the next one.
-      if (error.status === 404 || error.status === 400) continue;
-      throw new AiConnectError(lastDetail || "Could not reach the provider.");
     }
+    if (timeouts >= 2) break;
   }
 
+  if (timeouts > 0) {
+    throw new AiConnectError(
+      "Gemini didn't answer within 12 seconds. Free-tier models sometimes queue — press Connect & test once more. If it keeps failing, create a fresh key in Google AI Studio and try that.",
+    );
+  }
   throw new AiConnectError(
     lastDetail
       ? `The key was accepted but no supported model answered. Last error: ${lastDetail}`

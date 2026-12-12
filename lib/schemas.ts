@@ -99,3 +99,14 @@ export const aiChatSchema = z.object({
 export const settingsSchema = z.object({
   workspaceName: z.string().trim().min(1).max(120),
 });
+
+export const aiConnectSchema = z.object({
+  apiKey: z.string().trim().min(20, "That does not look like a key").max(400),
+  model: z.string().trim().max(120).optional(),
+});
+
+export const profileSchema = z.object({
+  name: z.string().trim().max(120).optional(),
+  role: z.string().trim().max(80).optional(),
+  onboarded: z.boolean().optional(),
+});

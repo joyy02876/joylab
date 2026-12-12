@@ -15,7 +15,8 @@ export async function POST(request: Request) {
   if (!config.configured) {
     return NextResponse.json(
       {
-        error: "AI is not configured. Add AI_API_KEY to .env.local to enable model-powered help.",
+        error:
+          "No AI model is connected yet. Add a free Gemini key in Settings → AI model, or set GEMINI_API_KEY in .env.local.",
         code: "not_configured",
       },
       { status: 503 },
@@ -68,6 +69,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message, code: "not_configured" }, { status: 503 });
     }
     const message = error instanceof Error ? error.message : "The model request failed";
-    return NextResponse.json({ error: message, userMessage }, { status: 502 });
+    const friendly = /returned 401|returned 403/.test(message)
+      ? "The connected key was rejected by the provider. Reconnect it under Settings → AI model."
+      : message;
+    return NextResponse.json({ error: friendly, userMessage }, { status: 502 });
   }
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { getSetting } from "@/lib/data";
+import { getProfile } from "@/lib/profile";
+import { getAiConfig } from "@/lib/ai";
 import { AppShell } from "@/components/app-shell";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +16,17 @@ const themeScript = `(function(){try{var t=localStorage.getItem('joylab-theme');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const workspaceName = getSetting("workspaceName", "JOY LAB Studio");
+  const profile = getProfile();
+  const aiConfig = getAiConfig();
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <AppShell workspaceName={workspaceName}>{children}</AppShell>
+        <AppShell workspaceName={workspaceName} profile={profile} aiConfig={aiConfig}>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, LayoutGrid, Plus } from "lucide-react";
 import { getHomeData } from "@/lib/data";
+import { getProfile } from "@/lib/profile";
 import { formatDate, isOverdue, relativeDate, statusLabel, typeLabel } from "@/lib/constants";
 import { QuickCapture } from "@/components/quick-capture";
 import { SeedExampleButton } from "@/components/seed-example-button";
@@ -17,6 +19,8 @@ function greeting() {
 }
 
 export default function HomePage() {
+  const profile = getProfile();
+  if (!profile.onboarded) redirect("/welcome");
   const data = getHomeData();
   const empty = data.activeProjects.length === 0 && data.recentBoards.length === 0;
   const dateLabel = new Date().toLocaleDateString("en-US", {
@@ -31,14 +35,39 @@ export default function HomePage() {
         <div className="kicker mb-3">{dateLabel}</div>
         <h1 className="display" style={{ fontSize: 48, maxWidth: 720 }}>
           {greeting()}
+          {profile.name ? ` ${profile.name}.` : ""}
         </h1>
-        <p className="body-copy mt-3" style={{ maxWidth: 560 }}>
-          Everything you are making, thinking about and learning from — in one quiet place.
+        <p className="body-copy mt-3" style={{ maxWidth: 580 }}>
+          Your projects, their boards and one studio that helps you think. Start something below, or pick up where you
+          left off.
         </p>
         <div className="mt-6" style={{ maxWidth: 660 }}>
           <QuickCapture />
         </div>
       </header>
+
+      <div
+        className="panel px-4 py-3 mb-8 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[12px] rise-2"
+        style={{ color: "var(--muted)" }}
+      >
+        <span className="kicker" style={{ marginRight: 6 }}>
+          How it flows
+        </span>
+        <Link href="/projects" className="link-underline" style={{ color: "var(--text-soft)" }}>
+          1 · Project
+        </Link>
+        <ArrowRight size={11} style={{ color: "var(--faint)" }} />
+        <Link href="/boards" className="link-underline" style={{ color: "var(--text-soft)" }}>
+          2 · Board
+        </Link>
+        <ArrowRight size={11} style={{ color: "var(--faint)" }} />
+        <Link href="/ai" className="link-underline" style={{ color: "var(--text-soft)" }}>
+          3 · AI Studio
+        </Link>
+        <span style={{ color: "var(--faint)", marginLeft: 8 }}>
+          A project holds the work; its board is where you think; the studio reads only what you attach.
+        </span>
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 grid-lines mb-10 rise-2">
         <div className="p-5">
@@ -157,10 +186,10 @@ export default function HomePage() {
               <h2 className="section-title mb-4">What JOY LAB does</h2>
               <div className="grid sm:grid-cols-2 gap-3">
                 {[
-                  ["Canvas", "Freeform boards for references, notes and direction."],
+                  ["Boards", "Freeform space for references, notes and direction."],
                   ["Projects", "Every board, task and person connected to the work."],
                   ["AI Studio", "Model help with real context, or local analysis without a model."],
-                  ["Autopsy", "Honest project reviews that become next-time rules."],
+                  ["Clients", "People, contact details and the projects they touch."],
                 ].map(([title, copy]) => (
                   <div key={title} className="panel p-4">
                     <div className="serif text-[16px] mb-1">{title}</div>

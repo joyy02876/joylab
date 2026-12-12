@@ -40,13 +40,13 @@ export function QuickCapture() {
           className="input"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="Capture something you want to make…"
+          placeholder="Name a new project…"
           maxLength={200}
           aria-label="New project title"
         />
         <button className="btn btn-primary" type="submit" disabled={!title.trim() || saving}>
           {saving ? <Loader2 size={14} className="animate-spin" /> : <ArrowRight size={14} />}
-          Start
+          Create project
         </button>
       </div>
       {error && (

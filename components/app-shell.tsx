@@ -11,17 +11,19 @@ import {
   Search,
   Settings,
   Sparkles,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
 import { CommandPalette } from "@/components/command-palette";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AiStatusBadge } from "@/components/ai-status-badge";
+import type { AiConfigStatus } from "@/lib/types";
 
 const NAV = [
   { href: "/", label: "Home", icon: House },
   { href: "/projects", label: "Projects", icon: FolderOpen },
-  { href: "/boards", label: "Canvas", icon: LayoutGrid },
+  { href: "/boards", label: "Boards", icon: LayoutGrid },
   { href: "/ai", label: "AI Studio", icon: Sparkles },
   { href: "/clients", label: "Clients", icon: Users },
 ];
@@ -29,14 +31,32 @@ const NAV = [
 function sectionName(pathname: string): string {
   if (pathname === "/") return "Home";
   if (pathname.startsWith("/projects")) return pathname.split("/").length > 2 ? "Project" : "Projects";
-  if (pathname.startsWith("/boards")) return pathname.split("/").length > 2 ? "Canvas" : "Canvas";
+  if (pathname.startsWith("/boards")) return pathname.split("/").length > 2 ? "Board" : "Boards";
   if (pathname.startsWith("/ai")) return "AI Studio";
   if (pathname.startsWith("/clients")) return "Clients";
   if (pathname.startsWith("/settings")) return "Settings";
+  if (pathname.startsWith("/profile")) return "Profile";
+  if (pathname.startsWith("/welcome")) return "Welcome";
   return "Workspace";
 }
 
-export function AppShell({ workspaceName, children }: { workspaceName: string; children: React.ReactNode }) {
+interface ShellProfile {
+  name: string;
+  role: string;
+  initials: string;
+}
+
+export function AppShell({
+  workspaceName,
+  profile,
+  aiConfig,
+  children,
+}: {
+  workspaceName: string;
+  profile: ShellProfile;
+  aiConfig: AiConfigStatus;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -92,9 +112,16 @@ export function AppShell({ workspaceName, children }: { workspaceName: string; c
 
         <div className="sidebar-foot">
           <div className="px-2.5 flex items-center justify-between">
-            <AiStatusBadge />
+            <AiStatusBadge config={aiConfig} />
             <ThemeToggle />
           </div>
+          <Link href="/profile" className="profile-chip" data-active={pathname.startsWith("/profile")}>
+            <span className="avatar">{profile.initials || <UserRound size={13} />}</span>
+            <span className="profile-meta">
+              <span className="profile-name">{profile.name || "Your profile"}</span>
+              <span className="profile-role">{profile.role || "Add your name & role"}</span>
+            </span>
+          </Link>
           <Link href="/settings" className="nav-link" data-active={pathname.startsWith("/settings")}>
             <Settings size={16} strokeWidth={1.7} />
             Settings
@@ -124,7 +151,7 @@ export function AppShell({ workspaceName, children }: { workspaceName: string; c
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <AiStatusBadge />
+            <AiStatusBadge config={aiConfig} />
             <button className="search-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search everything">
               <Search size={13} />
               <span className="hidden sm:inline">Search everything</span>

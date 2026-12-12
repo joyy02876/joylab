@@ -82,9 +82,13 @@ export interface SearchResults {
   elements: { id: string; boardId: string; boardTitle: string; type: string; text: string }[];
 }
 
+export type AiProvider = "gemini" | "openai" | "custom";
+
 export interface AiConfigStatus {
   configured: boolean;
+  provider: AiProvider;
   baseUrl: string;
   model: string;
-  source: "env" | "none";
+  source: "env" | "database" | "none";
+  keyHint: string;
 }

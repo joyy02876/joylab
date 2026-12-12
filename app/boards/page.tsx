@@ -18,9 +18,9 @@ export default async function BoardsPage({ searchParams }: { searchParams: Promi
     <div className="page">
       <header className="flex flex-wrap items-start justify-between gap-5 mb-8 rise">
         <div>
-          <div className="kicker mb-3">Visual workspace</div>
+          <div className="kicker mb-3">Visual thinking</div>
           <h1 className="display" style={{ fontSize: 42 }}>
-            Canvas
+            Boards
           </h1>
           <p className="body-copy mt-2">
             {boards.length} board{boards.length === 1 ? "" : "s"} · freeform space for references, direction and story.

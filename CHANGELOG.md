@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 — 2026-12-04
+
+### Added
+
+- **Working Gemini connector.** Free Gemini API keys can be connected from **Settings → AI model** or the AI Studio banner. The key is tested with a real completion before saving, stored server-side in the local database, never returned to the browser, and can be disconnected in one click. `GEMINI_API_KEY`, `AI_API_KEY` and OpenAI-compatible endpoints still work through the environment.
+- **Welcome / orientation page** at `/welcome`, shown once on first run. Explains the Project → Board → AI Studio model, captures name and role, and can load the example workspace. Reopenable later as a tour.
+- **Local profile** (`/profile`) with name, role and generated initials, shown in the sidebar; no account or email.
+- **Clearer flow:** sidebar and command palette now say **Boards** instead of Canvas; Home greets you by name and shows a compact “How it flows” strip; quick capture says **Create project**; AI Studio links directly to connecting a model.
+
+### Changed
+
+- AI status now reports provider, model, key hint and whether the key comes from the environment or the workspace database.
+- Unconfigured AI copy points at the free Gemini path instead of an OpenAI-only env snippet.
+- Home's “What JOY LAB does” no longer lists the unbuilt Autopsy module.
+
 ## 0.1.0 — 2026-12-04
 
 First working foundation. This is not a mockup: every visible control performs a real action and persists.

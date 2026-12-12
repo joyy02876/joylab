@@ -10,7 +10,7 @@ type Item = { key: string; group: string; label: string; sublabel?: string; href
 const QUICK_LINKS: Item[] = [
   { key: "q-home", group: "Go to", label: "Home", href: "/" },
   { key: "q-projects", group: "Go to", label: "Projects", href: "/projects" },
-  { key: "q-boards", group: "Go to", label: "Canvas", href: "/boards" },
+  { key: "q-boards", group: "Go to", label: "Boards", href: "/boards" },
   { key: "q-ai", group: "Go to", label: "AI Studio", href: "/ai" },
   { key: "q-clients", group: "Go to", label: "Clients", href: "/clients" },
 ];

@@ -1,5 +1,8 @@
-import { getBoardBundle, getProjectBundle, elementPlainText } from "@/lib/data";
-import type { AiConfigStatus, ElementContent } from "@/lib/types";
+import { getBoardBundle, getProjectBundle, elementPlainText, getSetting } from "@/lib/data";
+import type { AiConfigStatus, AiProvider, ElementContent } from "@/lib/types";
+
+export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+export const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
 
 export const AI_MODES = [
   {
@@ -31,11 +34,163 @@ export const AI_MODES = [
 
 export type AiMode = (typeof AI_MODES)[number]["id"];
 
+function keyHintFor(key: string): string {
+  return key ? `••••${key.slice(-4)}` : "";
+}
+
+function resolveAiConfig(): AiConfigStatus & { apiKey: string } {
+  const geminiEnv = (process.env.GEMINI_API_KEY ?? "").trim();
+  const genericEnv = (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+  const dbKey = getSetting("aiApiKey", "").trim();
+  const envKey = geminiEnv || genericEnv;
+  const apiKey = envKey || dbKey;
+  const source: AiConfigStatus["source"] = envKey ? "env" : dbKey ? "database" : "none";
+  const savedProvider: AiProvider = getSetting("aiProvider", "gemini") === "openai" ? "openai" : "gemini";
+  const savedModel = getSetting("aiModel", "").trim();
+
+  if (!apiKey) {
+    const provider = savedProvider;
+    return {
+      configured: false,
+      provider,
+      baseUrl: provider === "gemini" ? GEMINI_BASE_URL : "https://api.openai.com/v1",
+      model: savedModel || (provider === "gemini" ? GEMINI_MODELS[0] : "gpt-4o-mini"),
+      source: "none",
+      keyHint: "",
+      apiKey: "",
+    };
+  }
+
+  const overrideBase = (process.env.AI_BASE_URL || process.env.OPENAI_BASE_URL || "").replace(/\/$/, "");
+  if (overrideBase) {
+    return {
+      configured: true,
+      provider: "custom",
+      baseUrl: overrideBase,
+      model: process.env.AI_MODEL || savedModel || "gpt-4o-mini",
+      source,
+      keyHint: keyHintFor(apiKey),
+      apiKey,
+    };
+  }
+
+  const provider: AiProvider = geminiEnv ? "gemini" : genericEnv ? "openai" : savedProvider;
+  return {
+    configured: true,
+    provider,
+    baseUrl: provider === "gemini" ? GEMINI_BASE_URL : "https://api.openai.com/v1",
+    model: process.env.AI_MODEL || savedModel || (provider === "gemini" ? GEMINI_MODELS[0] : "gpt-4o-mini"),
+    source,
+    keyHint: keyHintFor(apiKey),
+    apiKey,
+  };
+}
+
 export function getAiConfig(): AiConfigStatus {
-  const key = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
-  const baseUrl = (process.env.AI_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "gpt-4o-mini";
-  return { configured: key.trim().length > 0, baseUrl, model, source: key ? "env" : "none" };
+  const { apiKey: _apiKey, ...config } = resolveAiConfig();
+  return config;
+}
+
+export class AiConnectError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AiConnectError";
+  }
+}
+
+async function postChat(options: {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  messages: { role: string; content: string }[];
+  maxTokens: number;
+  temperature?: number;
+  timeoutMs?: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 60_000);
+  try {
+    const res = await fetch(`${options.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${options.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: options.model,
+        temperature: options.temperature ?? 0.8,
+        max_tokens: options.maxTokens,
+        messages: options.messages,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      const error = new Error(`Model provider returned ${res.status}. ${detail.slice(0, 240)}`) as Error & {
+        status?: number;
+      };
+      error.status = res.status;
+      throw error;
+    }
+    const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const text = json.choices?.[0]?.message?.content?.trim();
+    if (!text) throw new Error("The model returned an empty response.");
+    return text;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/** Sends one tiny completion to prove the key and model work before we save them. */
+export async function testAiConnection(apiKey: string, preferredModel?: string): Promise<{ model: string }> {
+  const baseUrl = (
+    process.env.AI_BASE_URL ||
+    process.env.OPENAI_BASE_URL ||
+    GEMINI_BASE_URL
+  ).replace(/\/$/, "");
+  const candidates = [preferredModel, process.env.AI_MODEL, ...GEMINI_MODELS, "gpt-4o-mini"].filter(
+    (model): model is string => Boolean(model && model.trim()),
+  );
+  const tried = new Set<string>();
+  let lastDetail = "";
+
+  for (const model of candidates) {
+    if (tried.has(model)) continue;
+    tried.add(model);
+    try {
+      await postChat({
+        baseUrl,
+        apiKey,
+        model,
+        maxTokens: 16,
+        temperature: 0,
+        timeoutMs: 20_000,
+        messages: [{ role: "user", content: "Reply with the single word: ready" }],
+      });
+      return { model };
+    } catch (err) {
+      const error = err as Error & { status?: number };
+      lastDetail = error.message;
+      if (error.status === 401 || error.status === 403) {
+        throw new AiConnectError("That key was rejected by the provider. Check it was copied completely and is enabled.");
+      }
+      if (error.status === 429) {
+        throw new AiConnectError("The provider says this key is rate-limited right now. Try again in a minute.");
+      }
+      if (error.name === "AbortError") {
+        throw new AiConnectError("The provider did not answer in time. Check your connection and try again.");
+      }
+      // 404 / 400 usually means this model is not available to the key — try the next one.
+      if (error.status === 404 || error.status === 400) continue;
+      throw new AiConnectError(lastDetail || "Could not reach the provider.");
+    }
+  }
+
+  throw new AiConnectError(
+    lastDetail
+      ? `The key was accepted but no supported model answered. Last error: ${lastDetail}`
+      : "No supported model answered with this key.",
+  );
 }
 
 const MODE_SYSTEM: Record<AiMode, string> = {
@@ -114,11 +269,10 @@ export async function runAiChat(input: {
   messages: { role: "user" | "assistant"; content: string }[];
   context?: string;
 }): Promise<string> {
-  const config = getAiConfig();
+  const config = resolveAiConfig();
   if (!config.configured) {
     throw new AiNotConfiguredError();
   }
-  const key = process.env.AI_API_KEY || process.env.OPENAI_API_KEY || "";
   const system = [
     MODE_SYSTEM[input.mode] ?? MODE_SYSTEM.partner,
     "Respond in plain language with short paragraphs or tight lists. No markdown tables. Cite only what is in the context.",
@@ -127,44 +281,19 @@ export async function runAiChat(input: {
     ? `\n\nWORKSPACE CONTEXT (provided by the user for this conversation):\n${input.context}`
     : "\n\nNo workspace context was attached. Say so if the request depends on it.";
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 60_000);
-  try {
-    const res = await fetch(`${config.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        temperature: 0.8,
-        max_tokens: 900,
-        messages: [
-          { role: "system", content: system + contextBlock },
-          ...input.messages.slice(-12),
-        ],
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const detail = await res.text().catch(() => "");
-      throw new Error(`Model provider returned ${res.status}. ${detail.slice(0, 240)}`);
-    }
-    const json = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const text = json.choices?.[0]?.message?.content?.trim();
-    if (!text) throw new Error("The model returned an empty response.");
-    return text;
-  } finally {
-    clearTimeout(timeout);
-  }
+  return postChat({
+    baseUrl: config.baseUrl,
+    apiKey: config.apiKey,
+    model: config.model,
+    temperature: 0.8,
+    maxTokens: 900,
+    messages: [{ role: "system", content: system + contextBlock }, ...input.messages.slice(-12)],
+  });
 }
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super("AI is not configured. Add AI_API_KEY to .env.local to enable model-powered help.");
+    super("No AI model is connected. Add a free Gemini key in Settings, or set GEMINI_API_KEY in .env.local.");
     this.name = "AiNotConfiguredError";
   }
 }

@@ -1,17 +1,18 @@
 import Link from "next/link";
-import { Database, Download, HardDrive, ShieldCheck } from "lucide-react";
+import { Database, Download, HardDrive } from "lucide-react";
 import { DATA_DIR, DB_PATH } from "@/db/client";
 import { getAiConfig } from "@/lib/ai";
 import { getSetting, getWorkspaceStats } from "@/lib/data";
 import { WorkspaceNameForm } from "@/components/workspace-name-form";
 import { ThemeSetting } from "@/components/theme-setting";
+import { AiConnect } from "@/components/ai-connect";
 import { SeedExampleButton } from "@/components/seed-example-button";
 
 export const dynamic = "force-dynamic";
 
 const ROADMAP = [
   {
-    title: "Home, Projects, Canvas, AI Studio",
+    title: "Home, Projects, Boards, AI Studio",
     status: "Shipped",
     note: "Working screens with real persistence, autosave and contextual AI.",
   },
@@ -125,62 +126,7 @@ export default function SettingsPage() {
           <ThemeSetting />
         </section>
 
-        <section className="card card-pad" id="ai">
-          <div className="flex items-start justify-between gap-4 mb-3">
-            <div>
-              <h2 className="section-title mb-1">AI provider</h2>
-              <p className="text-[12.5px]" style={{ color: "var(--muted)" }}>
-                Optional. The app is fully usable with no model connected.
-              </p>
-            </div>
-            <span
-              className="chip"
-              style={
-                config.configured
-                  ? { color: "var(--success)", borderColor: "color-mix(in srgb, var(--success) 35%, transparent)" }
-                  : undefined
-              }
-            >
-              {config.configured ? "Connected" : "Not connected"}
-            </span>
-          </div>
-
-          <div className="panel p-4 text-[12.5px] flex flex-col gap-2">
-            <div className="flex justify-between gap-4">
-              <span style={{ color: "var(--faint)" }}>Model</span>
-              <span style={{ color: "var(--text-soft)" }}>{config.configured ? config.model : "—"}</span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span style={{ color: "var(--faint)" }}>Endpoint</span>
-              <span className="truncate" style={{ color: "var(--text-soft)", maxWidth: 420 }}>
-                {config.configured ? config.baseUrl : "—"}
-              </span>
-            </div>
-            <div className="flex justify-between gap-4">
-              <span style={{ color: "var(--faint)" }}>Key location</span>
-              <span style={{ color: "var(--text-soft)" }}>Server environment only</span>
-            </div>
-          </div>
-
-          <div className="mt-4 text-[12.5px] leading-relaxed" style={{ color: "var(--muted)" }}>
-            <p className="mb-2">
-              Keys are read from <code style={{ color: "var(--text-soft)" }}>.env.local</code> on the server and are never sent
-              to the browser. Any OpenAI-compatible endpoint works.
-            </p>
-            <pre
-              className="p-3 rounded-md text-[11px] overflow-x-auto"
-              style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--text-soft)" }}
-            >{`AI_API_KEY=...
-AI_BASE_URL=https://api.openai.com/v1
-AI_MODEL=gpt-4o-mini`}</pre>
-            <p className="mt-3 flex items-start gap-2">
-              <ShieldCheck size={13} style={{ color: "var(--success)", marginTop: 2, flex: "none" }} />
-              Nothing is sent automatically. When you press send, text context for the attached project or board is included.
-              Image files are not uploaded to the model; only captions and board text are shared. Local analysis never leaves
-              the machine.
-            </p>
-          </div>
-        </section>
+        <AiConnect config={config} />
 
         <section className="card card-pad" id="data">
           <h2 className="section-title mb-1">Data & backup</h2>

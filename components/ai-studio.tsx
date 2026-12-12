@@ -103,7 +103,7 @@ export function AiStudio({
     const message = input.trim();
     if (!message || sending) return;
     if (!config.configured) {
-      setError("No model is connected. Add AI_API_KEY to .env.local, then restart the app. Local board analysis below works without it.");
+      setError("No AI model is connected yet. Connect a free Gemini key in Settings → AI model. Local board analysis below works without it.");
       return;
     }
     setSending(true);
@@ -168,25 +168,31 @@ export function AiStudio({
           className="card p-5 rise"
           style={{ borderColor: "color-mix(in srgb, var(--accent) 30%, var(--line))" }}
         >
-          <div className="flex items-start gap-3">
-            <AlertCircle size={16} style={{ color: "var(--accent)", marginTop: 2 }} />
-            <div>
-              <div className="text-[13.5px] mb-1" style={{ color: "var(--text)" }}>
-                No model connected — and that is a supported state.
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <Sparkles size={16} style={{ color: "var(--accent)", marginTop: 2, flex: "none" }} />
+              <div>
+                <div className="text-[13.5px] mb-1" style={{ color: "var(--text)" }}>
+                  Connect a model to chat with the studio.
+                </div>
+                <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--muted)", maxWidth: 520 }}>
+                  Google Gemini has a free tier and connects in about a minute with a key from Google AI Studio. Local
+                  board analysis below works with or without it, and nothing is sent until you press send.
+                </p>
               </div>
-              <p className="text-[12.5px] leading-relaxed" style={{ color: "var(--muted)" }}>
-                JOY LAB works offline. To enable the assistants, add an OpenAI-compatible key to{" "}
-                <code style={{ color: "var(--text-soft)" }}>.env.local</code> and restart:
-              </p>
-              <pre
-                className="mt-2.5 p-3 rounded-md text-[11px] overflow-x-auto"
-                style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--text-soft)" }}
-              >{`AI_API_KEY=sk-...
-AI_BASE_URL=https://api.openai.com/v1
-AI_MODEL=gpt-4o-mini`}</pre>
-              <p className="text-[11.5px] mt-2" style={{ color: "var(--faint)" }}>
-                Local board analysis below runs without a model and never leaves this machine.
-              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link href="/settings#ai" className="btn btn-sm btn-primary">
+                Connect Gemini (free)
+              </Link>
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-sm"
+              >
+                Get a key
+              </a>
             </div>
           </div>
         </div>
@@ -273,12 +279,22 @@ AI_MODEL=gpt-4o-mini`}</pre>
             <p className="text-[11.5px] leading-relaxed" style={{ color: "var(--muted)" }}>
               {config.configured ? (
                 <>
-                  Connected to <span style={{ color: "var(--text-soft)" }}>{config.model}</span>
+                  Connected to{" "}
+                  <span style={{ color: "var(--text-soft)" }}>
+                    {config.provider === "gemini" ? "Google Gemini" : config.provider === "openai" ? "OpenAI" : "Custom"} ·{" "}
+                    {config.model}
+                  </span>
                   <br />
                   <span style={{ color: "var(--faint)" }}>{config.baseUrl}</span>
                 </>
               ) : (
-                "Not connected. Local analysis is still available."
+                <>
+                  Not connected.{" "}
+                  <Link href="/settings#ai" className="link-underline" style={{ color: "var(--accent)" }}>
+                    Connect Gemini
+                  </Link>{" "}
+                  or use local analysis.
+                </>
               )}
             </p>
           </div>

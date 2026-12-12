@@ -148,7 +148,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
 
           <section>
             <div className="flex items-baseline justify-between mb-4">
-              <h2 className="section-title">Canvas</h2>
+              <h2 className="section-title">Boards</h2>
               <BoardCreateButton
                 projects={[{ id: project.id, title: project.title }]}
                 projectId={project.id}
